@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
-COPY comun /app/comun
-COPY robot /app/robot
+COPY --chmod=0755 comun /app/comun
+COPY --chmod=0755 robot /app/robot
 ENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1
 USER nobody
 EXPOSE 8080
