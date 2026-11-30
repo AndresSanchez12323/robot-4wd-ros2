@@ -140,5 +140,29 @@ int main() {
   assert(mision.aplicarMision(3, c, 400));
   mision.actualizar(mapa, c, false, 4, 500);
   assert(!mision.activa() && strcmp(mision.motivo, "Mision sin LiDAR") == 0);
-  std::cout << "OK: recta con huecos, pivote continuo, retroceso, yaw, sala real y STOP\n";
+  // Mando manual: velocidad proporcional, reversa, vence sin senal y el LiDAR quita el avance.
+  Navegacion mando;
+  std::fill_n(mapa, 72, 2000);
+  assert(!mando.aplicarManual(141, 0, c, 0));
+  assert(!mando.aplicarManual(50, 50, {0, 150, false}, 0) && !mando.activa());
+  Navegacion m2;
+  assert(m2.aplicarManual(70, 70, c, 1000));
+  m2.actualizar(mapa, c, true, 1, 1100);
+  assert(m2.fase == Navegacion::MANUAL && m2.izquierda == 70 && m2.derecha == 70);
+  assert(m2.aplicarManual(-120, -120, c, 1200));
+  m2.actualizar(mapa, c, true, 2, 1300);
+  assert(m2.izquierda == -120 && m2.derecha == -120);
+  mapa[0] = mapa[1] = 200;  // obstaculo a 20 cm al frente
+  assert(m2.aplicarManual(100, 60, c, 1400));
+  m2.actualizar(mapa, c, true, 3, 1450);
+  assert(m2.izquierda == 20 && m2.derecha == -20);
+  assert(m2.aplicarManual(-90, -90, c, 1500));
+  m2.actualizar(mapa, c, true, 4, 1550);
+  assert(m2.izquierda == -90 && m2.derecha == -90);
+  m2.actualizar(mapa, c, true, 5, 1500 + Navegacion::MANUAL_MS + 1);
+  assert(!m2.activa() && !m2.izquierda && strcmp(m2.motivo, "Mando sin senal") == 0);
+  assert(m2.aplicarManual(50, 50, c, 3000));
+  m2.actualizar(mapa, c, false, 6, 3050);
+  assert(!m2.activa() && strcmp(m2.motivo, "Manual sin LiDAR") == 0);
+  std::cout << "OK: recta con huecos, pivote continuo, retroceso, yaw, sala real, STOP y mando manual\n";
 }

@@ -1,0 +1,32 @@
+# Unica puerta a internet (80 y 443). Pide el certificado HTTPS solo (Let's Encrypt).
+# DOMINIO lo escribe desplegar.sh: <ip-publica>.sslip.io
+{$DOMINIO} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	# El agente del Victus entra por aqui (pide el TOKEN). El resto del puente no se publica.
+	handle /puente/siguiente {
+		reverse_proxy puente:8080
+	}
+	handle /puente/respuesta {
+		request_body {
+			max_size 4MB
+		}
+		reverse_proxy puente:8080
+	}
+	handle /puente/salud {
+		reverse_proxy puente:8080
+	}
+	handle {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy gateway:4000
+	}
+}

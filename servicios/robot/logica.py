@@ -4,7 +4,10 @@ import math
 import threading
 import time
 
-ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
+ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar", "manual")
+VERSIONES = ("1.6", "1.7")
+VERSION_MANDO = "1.7"
+PWM_MAXIMO = 140
 ECO_PROPIO = 80
 ANTICIPACION = 150
 
@@ -44,9 +47,24 @@ class Permiso:
 def robot_util(estado):
     if not isinstance(estado, dict):
         return False
-    return (estado.get("version") == "1.6" and estado.get("enlace") == 1
+    return (estado.get("version") in VERSIONES and estado.get("enlace") == 1
             and estado.get("imu") == 1 and estado.get("lidar") == 1
             and estado.get("configurada") == 1 and estado.get("permiso") == 1)
+
+
+def mando_disponible(estado):
+    return isinstance(estado, dict) and estado.get("version") == VERSION_MANDO
+
+
+def velocidades(datos):
+    """izq y der enteros en [-140, 140]; negativo es reversa. ValueError si no."""
+    lados = []
+    for clave in ("izq", "der"):
+        valor = datos.get(clave) if isinstance(datos, dict) else None
+        if type(valor) is not int or not -PWM_MAXIMO <= valor <= PWM_MAXIMO:
+            raise ValueError("velocidad")
+        lados.append(valor)
+    return lados
 
 
 def en_marcha(estado):

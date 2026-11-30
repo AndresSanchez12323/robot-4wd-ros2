@@ -1,6 +1,18 @@
 """Reglas de la saga: cuando se llego, como seguir buscando y cuando hay que parar."""
 
 ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
+PWM_MANDO = 140
+
+
+def velocidades_mando(datos):
+    """izq/der del mando: enteros en [-140, 140]. ValueError si no."""
+    lados = []
+    for clave in ("izq", "der"):
+        valor = datos.get(clave) if isinstance(datos, dict) else None
+        if type(valor) is not int or not -PWM_MANDO <= valor <= PWM_MANDO:
+            raise ValueError("velocidad")
+        lados.append(valor)
+    return lados
 
 
 def seguir_busqueda(accion, sentido, _frente_libre, pasos_sin_ver):

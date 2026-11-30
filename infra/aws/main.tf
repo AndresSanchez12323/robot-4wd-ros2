@@ -25,6 +25,16 @@ variable "zona_gpu" {
   default     = "us-east-1a"
   description = "Zona con capacidad g6.xlarge. Si AWS responde InsufficientInstanceCapacity, probar us-east-1c, d o f."
 }
+variable "usuarios_panel" {
+  type        = string
+  sensitive   = true
+  default     = ""
+  description = "Usuarios del panel: salida de node servicios/gateway/crear-usuario.js <nombre>, separados por coma. Va en un *.auto.tfvars (no se sube)."
+  validation {
+    condition     = can(regex("^([a-z0-9._-]{2,32}:[0-9a-f]{32}:[0-9a-f]{64})?(,[a-z0-9._-]{2,32}:[0-9a-f]{32}:[0-9a-f]{64})*$", var.usuarios_panel))
+    error_message = "Formato: nombre:sal:hash[,nombre:sal:hash]"
+  }
+}
 locals {
   name = "easo-robot-modelos"
   repo = "AndresSanchez12323/robot-4wd-ros2"
@@ -53,6 +63,21 @@ resource "aws_security_group" "gpu" {
   name        = local.name
   description = "Solo salida web para SSM y descarga de modelos"
   vpc_id      = data.aws_vpc.default.id
+  # Panel en linea: Caddy atiende HTTPS (443) y el reto de Let's Encrypt / redireccion (80).
+  ingress {
+    description = "HTTPS del panel"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  ingress {
+    description = "HTTP para certificado y redireccion"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
   egress {
     from_port   = 443
     to_port     = 443
@@ -103,10 +128,20 @@ resource "aws_iam_role_policy" "token" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow", Action = "ssm:GetParameter"
-      Resource = "arn:aws:ssm:us-east-1:473309510385:parameter/${local.name}/token"
+      Effect = "Allow", Action = "ssm:GetParameter"
+      Resource = [
+        "arn:aws:ssm:us-east-1:473309510385:parameter/${local.name}/token",
+        "arn:aws:ssm:us-east-1:473309510385:parameter/${local.name}/usuarios",
+      ]
     }]
   })
+}
+# Solo hashes scrypt, nunca claves. desplegar.sh lo lee y lo pasa al gateway como USUARIOS.
+resource "aws_ssm_parameter" "usuarios" {
+  count = var.usuarios_panel == "" ? 0 : 1
+  name  = "/${local.name}/usuarios"
+  type  = "SecureString"
+  value = var.usuarios_panel
 }
 resource "aws_iam_instance_profile" "gpu" {
   name = local.name
@@ -135,6 +170,13 @@ resource "aws_instance" "gpu" {
     ignore_changes = [ami]
   }
   depends_on = [aws_iam_role_policy.ssm, aws_iam_role_policy.token]
+}
+# IP fija: el dominio <ip>.sslip.io del panel y el PUENTE_URL del Victus no cambian al reiniciar.
+resource "aws_eip" "gpu" {
+  count    = var.provision_gpu ? 1 : 0
+  domain   = "vpc"
+  instance = aws_instance.gpu[0].id
+  tags     = { Name = local.name }
 }
 resource "aws_ssm_document" "deploy" {
   name          = "${local.name}-deploy"
@@ -235,6 +277,9 @@ resource "aws_iam_user_policy" "tunnel" {
 }
 output "instance_id" {
   value = one(aws_instance.gpu[*].id)
+}
+output "panel" {
+  value = one([for ip in aws_eip.gpu[*].public_ip : "https://${replace(ip, ".", "-")}.sslip.io/"])
 }
 output "github_role" {
   value = aws_iam_role.github.arn

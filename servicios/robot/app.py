@@ -16,17 +16,24 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from comun.servicio import Base, al_apagar, leer_json, responder, servir, token_valido
-from robot.logica import ACCIONES, Permiso, captura_valida, en_marcha, resumen_lidar, robot_util
+from robot.logica import (ACCIONES, Permiso, captura_valida, en_marcha, mando_disponible, resumen_lidar,
+                          robot_util, velocidades)
 
 TOKEN = os.environ.get("TOKEN", "")
 CARRO_URL = os.environ.get("CARRO_URL", "").rstrip("/")
 PUERTO = int(os.environ.get("PUERTO", "8080"))
 PERMISO_SEGUNDOS = float(os.environ.get("PERMISO_SEGUNDOS", "1.5"))
 CADENCIA = 0.4
+# Mando PS4: la nube puede tardar mas que los 400 ms que el S3 espera entre ordenes manuales.
+# Este servicio (en el Victus, junto al carro) repite la ultima orden cada 150 ms, pero solo
+# mientras sigan llegando ordenes nuevas (0,7 s) y el permiso del orquestador este vigente.
+REPETIR = 0.15
+MANDO_VIGENTE = 0.7
 
 permiso = Permiso(PERMISO_SEGUNDOS)
 candado = threading.Lock()
 ultimo = {"estado": None, "hora": 0.0}
+mando = {"izq": 0, "der": 0, "hora": None}
 
 
 def _leer_carro(timeout=1.5):
@@ -54,6 +61,35 @@ def _mandar(accion):
     solicitud = Request(CARRO_URL + "/mision?accion=" + accion, data=b"", method="POST", headers={"X-Robot": "1"})
     with urlopen(solicitud, timeout=2) as respuesta:
         respuesta.read(200)
+
+
+def _mandar_manual(izq, der):
+    solicitud = Request("%s/manual?izq=%d&der=%d" % (CARRO_URL, izq, der), data=b"", method="POST",
+                        headers={"X-Robot": "1"})
+    with urlopen(solicitud, timeout=1) as respuesta:
+        respuesta.read(200)
+
+
+def _olvidar_mando():
+    with candado:
+        mando["hora"] = None
+
+
+def _repetidor():
+    while True:
+        time.sleep(REPETIR)
+        with candado:
+            hora, izq, der = mando["hora"], mando["izq"], mando["der"]
+        if hora is None:
+            continue
+        if time.monotonic() - hora > MANDO_VIGENTE or not permiso.vigente():
+            _olvidar_mando()
+            _parar()
+            continue
+        try:
+            _mandar_manual(izq, der)
+        except (OSError, ValueError):
+            pass
 
 
 def _parar():
@@ -102,6 +138,7 @@ class Robot(Base):
                 responder(self, 200, {"conectado": False})
                 return
             responder(self, 200, {"conectado": True, "listo": robot_util(estado), "permiso_mision": permiso.vigente(),
+                                  "mando": mando_disponible(estado),
                                   "estado": {k: v for k, v in estado.items() if k != "mapa"},
                                   "lidar": resumen_lidar(estado)})
             return
@@ -132,6 +169,7 @@ class Robot(Base):
             responder(self, 200, {"sano": True, "segundos": PERMISO_SEGUNDOS})
             return
         if ruta == "/soltar":
+            _olvidar_mando()
             permiso.soltar()
             responder(self, 200 if _parar() else 503, {"sano": True, "detalle": "permiso suelto"})
             return
@@ -139,7 +177,8 @@ class Robot(Base):
             self.rechazar(404, "ruta")
             return
         try:
-            accion = leer_json(self, 1_000).get("accion")
+            datos = leer_json(self, 1_000)
+            accion = datos.get("accion")
         except ValueError as exc:
             self.rechazar(400, str(exc))
             return
@@ -147,11 +186,31 @@ class Robot(Base):
             self.rechazar(400, "accion")
             return
         if accion == "parar":
+            _olvidar_mando()
             responder(self, 200 if _parar() else 503, {"sano": True, "detalle": "STOP"})
             return
         if not permiso.vigente():
             self.rechazar(409, "sin permiso del orquestador")
             return
+        if accion == "manual":
+            try:
+                izq, der = velocidades(datos)
+            except ValueError:
+                self.rechazar(400, "velocidad")
+                return
+            if not mando_disponible(_reciente()):
+                self.rechazar(409, "el firmware del S3 no tiene mando (flashear 1.7)")
+                return
+            try:
+                _mandar_manual(izq, der)
+            except (OSError, ValueError):
+                self.rechazar(503, "el carro rechazo la orden manual")
+                return
+            with candado:
+                mando.update(izq=izq, der=der, hora=time.monotonic())
+            responder(self, 200, {"sano": True, "detalle": "manual", "izq": izq, "der": der})
+            return
+        _olvidar_mando()
         try:
             _mandar(accion)
         except (OSError, ValueError):
@@ -165,4 +224,5 @@ if __name__ == "__main__":
         raise SystemExit("Falta TOKEN o CARRO_URL")
     al_apagar(_parar)
     threading.Thread(target=_guardia, daemon=True).start()
+    threading.Thread(target=_repetidor, daemon=True).start()
     servir(Robot, PUERTO)

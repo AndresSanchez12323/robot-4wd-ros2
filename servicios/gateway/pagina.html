@@ -55,7 +55,8 @@ main{display:grid;gap:14px;padding:14px;grid-template-columns:repeat(12,1fr);max
 .serv i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--ok)}
 .serv.mal i{background:var(--mal)}
 .serv b{font-size:14px}.serv small{display:block;color:var(--suave);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.serv .donde{margin-left:auto;font-size:10.5px;padding:2px 6px;border-radius:6px;background:#0d1c2b;color:var(--suave)}
+.serv>div{flex:1;min-width:0}
+.serv .donde{flex:none;margin-left:auto;font-size:10.5px;padding:2px 6px;border-radius:6px;background:#0d1c2b;color:var(--suave)}
 .tele{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
 .tele .dato span.ok{color:var(--ok)}.tele .dato span.mal{color:var(--mal)}
 .log{margin:0;padding:0;list-style:none;max-height:320px;overflow:auto;font-size:13px}
@@ -63,8 +64,27 @@ main{display:grid;gap:14px;padding:14px;grid-template-columns:repeat(12,1fr);max
 .log li span:first-child{color:var(--suave)}
 @media (max-width:640px){.log li{grid-template-columns:24px 1fr}.log li span:nth-child(3){display:none}}
 .mensaje{margin-top:10px;min-height:20px;color:var(--aviso)}
-dialog{border:1px solid var(--borde);border-radius:14px;background:var(--panel);color:var(--texto);padding:20px;max-width:360px;width:90%}
-dialog::backdrop{background:rgba(0,0,0,.6)}
+.usuario{color:var(--suave);font-size:13px}
+.salir{display:inline;margin:0}
+.mandoGrid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(260px,1.3fr) minmax(260px,1.6fr);gap:14px;align-items:stretch}
+@media (max-width:1100px){.mandoGrid{grid-template-columns:1fr}}
+.ruedas{display:flex;gap:18px;justify-content:center;align-items:flex-end;background:var(--panel2);border-radius:12px;padding:12px}
+.rueda{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--suave)}
+.barra{position:relative;width:34px;height:150px;border-radius:8px;background:#0d1c2b;border:1px solid var(--borde);overflow:hidden}
+.barra::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed #36597d}
+.barra i{position:absolute;left:3px;right:3px;border-radius:5px;transition:all .08s linear}
+.rueda b{color:var(--texto);font-size:15px;min-width:42px;text-align:center}
+.gatillos{display:grid;gap:10px;background:var(--panel2);border-radius:12px;padding:12px}
+.gatillo{display:grid;grid-template-columns:34px 1fr 46px;gap:8px;align-items:center;font-size:13px;color:var(--suave)}
+.gatillo .pista{height:12px;border-radius:6px;background:#0d1c2b;overflow:hidden;border:1px solid var(--borde)}
+.gatillo .pista i{display:block;height:100%;width:0;background:var(--ok);transition:width .08s linear}
+.gatillo.rev .pista i{background:var(--aviso)}
+.niveles{display:flex;gap:6px;flex-wrap:wrap}
+.niveles .chip.activo{border-color:var(--ok);color:var(--ok);font-weight:700}
+.botones{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;font-size:13px;background:var(--panel2);border-radius:12px;padding:12px;align-content:start}
+.botones span{display:flex;gap:8px;align-items:center;color:var(--suave)}
+.botones kbd{min-width:38px;text-align:center;padding:2px 6px;border-radius:6px;background:#0d1c2b;border:1px solid var(--borde);color:var(--texto);font:600 12px system-ui}
+.botones span.pulsado kbd{border-color:var(--ok);color:var(--ok);box-shadow:0 0 8px rgba(61,220,151,.5)}
 </style>
 </head>
 <body>
@@ -72,7 +92,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <h1>🤖 Robot 4WD <small>centro de misión</small></h1>
   <span id="global" class="pastilla"><i></i><span>Revisando…</span></span>
   <span id="carro" class="pastilla"><i></i><span>Carro</span></span>
-  <button class="enlace" id="cambiarToken" type="button">token</button>
+  <span class="usuario">👤 __USUARIO__</span>
+  <form class="salir" method="post" action="/salir"><button class="enlace" type="submit">salir</button></form>
   <button class="boton parar" id="parar" type="button">■ PARAR</button>
 </header>
 
@@ -93,6 +114,26 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <div class="dato"><b>Fuente de la decisión</b><span id="mFuente">—</span></div>
     </div>
     <div class="mensaje" id="mensaje"></div>
+  </section>
+
+  <section class="tarjeta c12" id="tarjetaMando">
+    <h2>Mando PS4 · manejo manual <span class="der fila">
+      <span id="mandoEstado" class="pastilla"><i></i><span>Conecta el control</span></span>
+      <button class="boton sec" id="mandoActivar" type="button">Activar manual</button></span></h2>
+    <div class="mandoGrid">
+      <div class="ruedas">
+        <div class="rueda"><b id="vIzq">0</b><div class="barra"><i id="bIzq"></i></div>izquierda</div>
+        <div class="rueda"><b id="vDer">0</b><div class="barra"><i id="bDer"></i></div>derecha</div>
+      </div>
+      <div class="gatillos">
+        <div class="gatillo"><b>R2</b><div class="pista"><i id="gR2"></i></div><span id="tR2">0%</span></div>
+        <div class="gatillo rev"><b>L2</b><div class="pista"><i id="gL2"></i></div><span id="tL2">0%</span></div>
+        <div class="gatillo"><b>giro</b><div class="pista"><i id="gGiro" style="background:var(--acento)"></i></div><span id="tGiro">—</span></div>
+        <div class="niveles" id="niveles"></div>
+        <div class="leyenda" style="margin:0">Empareja el control por Bluetooth con este equipo (mantén SHARE + PS hasta que la luz parpadee) y pulsa cualquier botón.</div>
+      </div>
+      <div class="botones" id="botones"></div>
+    </div>
   </section>
 
   <section class="tarjeta c7">
@@ -132,34 +173,17 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   </section>
 </main>
 
-<dialog id="dlgToken">
-  <form method="dialog">
-    <h3 style="margin-top:0">Token del gateway</h3>
-    <p style="color:var(--suave);font-size:14px">El mismo valor de <code>TOKEN</code> en <code>servicios/.env</code>. Se guarda solo en esta pestaña.</p>
-    <input id="tokenEntrada" class="frase" type="password" autocomplete="off" style="width:100%">
-    <p class="fila" style="justify-content:flex-end;margin-bottom:0"><button class="boton" value="ok">Guardar</button></p>
-  </form>
-</dialog>
-
 <script>
 const $ = (id) => document.getElementById(id);
-const AWS = new Set(['llm', 'vlm', 'gpu']);
-const ORDEN = ['gateway','orquestador','monitor','catalogo','bitacora','robot','vla','llm','vlm','gpu'];
-let token = sessionStorage.getItem('token') || '';
+const AWS = new Set(/*AWS*/['llm', 'vlm', 'gpu']);
+const ORDEN = ['gateway','orquestador','monitor','catalogo','bitacora','puente','robot','vla','llm','vlm','gpu'];
 let escala = Number(localStorage.getItem('escala') || 2000);
 let ultimaVista = -1, foto = null, vista = null, tele = null;
 
-function pedirToken(){
-  const d = $('dlgToken'); $('tokenEntrada').value = token; d.showModal();
-  d.onclose = () => { token = $('tokenEntrada').value.trim(); sessionStorage.setItem('token', token); refrescarTodo(); };
-}
-$('cambiarToken').onclick = pedirToken;
-if (!token) pedirToken();
-
 async function gql(query, variables){
-  const r = await fetch('/graphql', {method:'POST', cache:'no-store',
-    headers:{'Content-Type':'application/json', Authorization:'Bearer ' + token},
-    body: JSON.stringify({query, variables})});
+  const r = await fetch('/graphql', {method:'POST', cache:'no-store', credentials:'same-origin',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({query, variables})});
+  if (r.status === 401){ location.href = '/entrar'; throw new Error('sesion'); }
   const d = await r.json();
   if (d.errors && d.errors.length) throw new Error(d.errors.map(e => e.message).join('; '));
   return d.data;
@@ -179,7 +203,7 @@ async function salud(){
     pastilla($('global'), salud.listo ? 'ok' : 'mal', salud.listo ? 'Todo listo' : 'Misión bloqueada');
     $('ir').disabled = !salud.listo;
   }catch(e){
-    pastilla($('global'), 'mal', /token/.test(e.message) ? 'Token inválido' : 'Gateway sin respuesta');
+    pastilla($('global'), 'mal', /sesion|token/.test(e.message) ? 'Sesión vencida' : 'Gateway sin respuesta');
     $('ir').disabled = true;
   }
 }
@@ -188,7 +212,7 @@ async function salud(){
 async function mision(){
   try{
     const {mision:m} = await gql('query{ mision{ estado detalle nombres lugar accion bitacora{ estado detalle lugar accion } } }');
-    $('estadoMision').innerHTML = `<span class="pastilla ${m.estado==='en_marcha'?'aviso':m.estado==='completa'?'ok':m.estado==='detenida'||m.estado==='rechazada'?'mal':''}"><i></i><span>${esc(m.estado)} · ${esc(m.detalle)}</span></span>`;
+    $('estadoMision').innerHTML = `<span class="pastilla ${m.estado==='en_marcha'||m.estado==='manual'?'aviso':m.estado==='completa'?'ok':m.estado==='detenida'||m.estado==='rechazada'?'mal':''}"><i></i><span>${esc(m.estado)} · ${esc(m.detalle)}</span></span>`;
     $('mLugar').textContent = m.lugar || '—';
     $('mAccion').textContent = m.accion || '—';
     const actual = m.nombres.indexOf(m.lugar);
@@ -255,7 +279,7 @@ function dibujarCamara(){
 /* ---------- telemetría + radar ---------- */
 async function telemetria(){
   try{
-    const {telemetria:t} = await gql('query{ telemetria{ conectado listo permisoMision version activa moviendo ultimaParada orden enlace imu lidar camara configurada distanciaMinima fps cerca frenteLibre radio celdas{ angulo distancia } } }');
+    const {telemetria:t} = await gql('query{ telemetria{ conectado listo permisoMision mando version activa moviendo ultimaParada orden enlace imu lidar camara configurada distanciaMinima fps cerca frenteLibre radio celdas{ angulo distancia } } }');
     tele = t;
     pastilla($('carro'), !t.conectado ? 'mal' : t.moviendo ? 'aviso' : t.listo ? 'ok' : 'mal',
       !t.conectado ? 'Carro sin enlace' : t.moviendo ? 'Carro en marcha' : t.listo ? 'Carro listo' : 'Carro no listo');
@@ -345,12 +369,130 @@ $('copiar').onclick = async () => {
 };
 function esc(t){ return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
+/* ---------- mando PS4 (API Gamepad del navegador) ----------
+   El control se empareja por Bluetooth con ESTE equipo. Cada 120 ms se manda la velocidad de
+   cada lado (-140..140). Si deja de llegar, el orquestador suelta el mando en 0,6 s y el S3 para
+   solo en 0,4 s. El modo autónomo no cambia: este es un modo aparte. */
+const B = {X:0, CIRCULO:1, CUADRADO:2, TRIANGULO:3, L1:4, R1:5, L2:6, R2:7, SHARE:8, OPTIONS:9, L3:10, R3:11, ARRIBA:12, ABAJO:13, IZQ:14, DER:15};
+const NIVELES = [{n:'lenta', max:80}, {n:'media', max:110}, {n:'rápida', max:140}];
+const PWM_MIN = 55;               // por debajo de esto las ruedas no vencen la fricción
+const AYUDA = [['R2','acelerar (según presión)'],['L2','reversa (según presión)'],['R ↔','girar'],['← →','girar'],
+  ['↑ ↓','avance / reversa suave'],['L1 R1','girar en el sitio'],['○','PARAR emergencia'],['□','cambiar velocidad'],
+  ['✕','detectar sin moverse'],['△','lanzar misión escrita'],['OPTIONS','activar / soltar manual'],['SHARE','zoom del radar']];
+const TECLAS = {'R2':[B.R2],'L2':[B.L2],'R ↔':[],'← →':[B.IZQ,B.DER],'↑ ↓':[B.ARRIBA,B.ABAJO],'L1 R1':[B.L1,B.R1],'○':[B.CIRCULO],
+  '□':[B.CUADRADO],'✕':[B.X],'△':[B.TRIANGULO],'OPTIONS':[B.OPTIONS],'SHARE':[B.SHARE]};
+let nivel = Math.min(2, Number(localStorage.getItem('nivel') ?? 1));
+let manual = false, enviando = false, antes = [], vibrado = 0, sinRespuesta = 0;
+let salida = {izq:0, der:0};
+
+$('botones').innerHTML = AYUDA.map(([k,t]) => `<span data-k="${k}"><kbd>${k}</kbd>${t}</span>`).join('');
+function pintarNiveles(){
+  $('niveles').innerHTML = NIVELES.map((v,i) => `<button class="chip ${i===nivel?'activo':''}" type="button" data-i="${i}">${v.n} · ${v.max}</button>`).join('');
+  $('niveles').querySelectorAll('.chip').forEach(c => c.onclick = () => { nivel = Number(c.dataset.i); localStorage.setItem('nivel', nivel); pintarNiveles(); });
+}
+pintarNiveles();
+
+function control(){ for (const g of (navigator.getGamepads ? navigator.getGamepads() : [])) if (g && g.connected) return g; return null; }
+const valor = (g, i) => (g.buttons[i] ? g.buttons[i].value : 0);
+const pulsado = (g, i) => !!(g.buttons[i] && g.buttons[i].pressed);
+
+// Mezcla tipo arcade: acelerador por gatillos (proporcional a la presión) y giro diferencial.
+function mezclar(g){
+  let acel = valor(g, B.R2) - valor(g, B.L2);
+  if (pulsado(g, B.ARRIBA)) acel = Math.max(acel, 0.35);
+  if (pulsado(g, B.ABAJO)) acel = Math.min(acel, -0.35);
+  let giro = Math.abs(g.axes[2] || 0) > 0.12 ? (g.axes[2] || 0) : 0;   // + = derecha
+  if (pulsado(g, B.IZQ)) giro = -1;
+  if (pulsado(g, B.DER)) giro = 1;
+  if (pulsado(g, B.L1)) return {izq:-0.8, der:0.8, giro:-1};
+  if (pulsado(g, B.R1)) return {izq:0.8, der:-0.8, giro:1};
+  let izq, der;
+  if (Math.abs(acel) < 0.05) { izq = giro * 0.75; der = -giro * 0.75; }   // sin gatillo: gira en el sitio
+  else { izq = acel + giro * 0.6 * Math.abs(acel); der = acel - giro * 0.6 * Math.abs(acel); }
+  const m = Math.max(1, Math.abs(izq), Math.abs(der));
+  return {izq: izq / m, der: der / m, giro};
+}
+function aPwm(v){
+  if (Math.abs(v) < 0.04) return 0;
+  const max = NIVELES[nivel].max;
+  return Math.round(Math.sign(v) * (PWM_MIN + (max - PWM_MIN) * Math.min(1, Math.abs(v))));
+}
+function pintarBarra(id, v){
+  const el = $(id), alto = Math.abs(v) / 140 * 50;
+  el.style.background = v >= 0 ? 'var(--ok)' : 'var(--aviso)';
+  el.style.top = v >= 0 ? (50 - alto) + '%' : '50%'; el.style.height = alto + '%';
+}
+function estadoMando(clase, texto){ pastilla($('mandoEstado'), clase, texto); }
+
+async function activarManual(si){
+  if (si === manual) return;
+  manual = si; salida = {izq:0, der:0}; sinRespuesta = 0;
+  $('mandoActivar').textContent = manual ? 'Soltar manual' : 'Activar manual';
+  if (!manual){ try{ await gql('mutation{ soltarMando{ ok } }'); }catch(e){} aviso('Mando soltado: el carro quedó quieto.'); }
+  else aviso('Manual activo: R2 acelera, L2 reversa, ○ para.');
+}
+$('mandoActivar').onclick = () => activarManual(!manual);
+
+async function enviar(){
+  if (!manual || enviando) return;
+  enviando = true;
+  try{
+    const {manejar:r} = await gql('mutation($i:Int!,$d:Int!){ manejar(izq:$i, der:$d){ ok detalle } }', {i:salida.izq, d:salida.der});
+    if (r.ok){ sinRespuesta = 0; estadoMando(salida.izq || salida.der ? 'aviso' : 'ok', salida.izq || salida.der ? 'Manejando' : 'Manual listo'); }
+    else { estadoMando('mal', r.detalle); if (++sinRespuesta > 15){ aviso('El carro no acepta el mando: ' + r.detalle); activarManual(false); } }
+  }catch(e){ estadoMando('mal', 'Sin respuesta'); if (++sinRespuesta > 15) activarManual(false); }
+  finally{ enviando = false; }
+}
+setInterval(enviar, 120);
+
+function alPulsar(i){
+  if (i === B.CIRCULO){ activarManual(false); $('parar').click(); }
+  else if (i === B.OPTIONS) activarManual(!manual);
+  else if (i === B.CUADRADO){ nivel = (nivel + 1) % NIVELES.length; localStorage.setItem('nivel', nivel); pintarNiveles(); }
+  else if (i === B.X) $('mirar').click();
+  else if (i === B.TRIANGULO) activarManual(false).then(() => $('ir').click());
+  else if (i === B.SHARE){ escala = escala >= 4000 ? 1000 : escala * 2; localStorage.setItem('escala', escala); dibujarRadar(); }
+}
+
+function cicloMando(){
+  const g = control();
+  if (!g){
+    if (manual){ activarManual(false); aviso('Se desconectó el control: el carro quedó quieto.'); }
+    estadoMando('', 'Conecta el control');
+    salida = {izq:0, der:0};
+  } else {
+    if (!manual) estadoMando('ok', (/wireless controller|dualshock|dualsense|054c/i.test(g.id) ? 'PS4 conectado' : 'Control conectado') + ' · OPTIONS para manejar');
+    g.buttons.forEach((b, i) => { if (b.pressed && !antes[i]) alPulsar(i); antes[i] = b.pressed; });
+    const m = mezclar(g);
+    salida = manual ? {izq: aPwm(m.izq), der: aPwm(m.der)} : {izq:0, der:0};
+    $('gR2').style.width = Math.round(valor(g, B.R2) * 100) + '%'; $('tR2').textContent = Math.round(valor(g, B.R2) * 100) + '%';
+    $('gL2').style.width = Math.round(valor(g, B.L2) * 100) + '%'; $('tL2').textContent = Math.round(valor(g, B.L2) * 100) + '%';
+    $('gGiro').style.width = Math.round(Math.abs(m.giro) * 100) + '%';
+    $('tGiro').textContent = m.giro > 0.05 ? 'der' : m.giro < -0.05 ? 'izq' : '—';
+    document.querySelectorAll('#botones span').forEach(s => {
+      const k = s.dataset.k;
+      s.classList.toggle('pulsado', (TECLAS[k] || []).some(i => pulsado(g, i)) || (k === 'R ↔' && Math.abs(g.axes[2] || 0) > 0.12));
+    });
+    // Vibra cuando el LiDAR siente algo muy cerca del frente.
+    if (manual && tele && tele.cerca && performance.now() - vibrado > 700 && g.vibrationActuator){
+      vibrado = performance.now();
+      g.vibrationActuator.playEffect('dual-rumble', {duration:180, strongMagnitude:0.9, weakMagnitude:0.5}).catch(() => {});
+    }
+  }
+  $('vIzq').textContent = salida.izq; $('vDer').textContent = salida.der;
+  pintarBarra('bIzq', salida.izq); pintarBarra('bDer', salida.der);
+  requestAnimationFrame(cicloMando);
+}
+window.addEventListener('gamepadconnected', () => aviso('Control conectado. Pulsa OPTIONS para manejar.'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) activarManual(false); });
+requestAnimationFrame(cicloMando);
+
 function refrescarTodo(){ salud(); mision(); telemetria(); percepcion(); catalogo(); }
 setInterval(salud, 1500);
 setInterval(mision, 800);
 setInterval(telemetria, 600);
 setInterval(percepcion, 1000);
-if (token) refrescarTodo();
+refrescarTodo();
 dibujarRadar();
 </script>
 </body>

@@ -1,6 +1,6 @@
 # Misión por servicios
 
-El carro sigue con el firmware 1.6. Estos programas deciden a dónde ir. Cada uno vive en su contenedor. La página y las consultas entran solo por el gateway GraphQL. Si uno no responde, la consulta falla y el carro no se mueve.
+El carro usa el firmware 1.7 (1.6 sirve para las misiones, no para el mando PS4). Estos programas deciden a dónde ir. Cada uno vive en su contenedor. La página y las consultas entran solo por el gateway GraphQL. Si uno no responde, la consulta falla y el carro no se mueve.
 
 La prueba se hace en el Victus de Edwin, porque ahí Docker puede ver la NVIDIA. El LLM no corre en el Victus: se publica con `compose.nube.yaml` en un servidor y el Victus lo llama por `LLM_URL`.
 
@@ -10,21 +10,22 @@ Cada microservicio hace una sola cosa. Ninguno guarda lo que es de otro.
 
 | Servicio | Dónde | Qué hace | Si se apaga |
 |---|---|---|---|
-| `gateway` | Victus, puerto 4000 | Única puerta: GraphQL y la página | La página queda sin respuesta y el monitor lo marca: el carro para |
+| `gateway` | Victus (4000) o AWS (HTTPS) | Única puerta: GraphQL, la página y el inicio de sesión | La página queda sin respuesta y el monitor lo marca: el carro para |
 | `orquestador` | Victus | La saga: frase → lugares → mirar → decidir → mover | El servicio robot deja de recibir permiso y para el carro en 1,5 s |
 | `monitor` | Victus | Revisa la salud de todos **en paralelo** | El orquestador no puede confirmar la salud y para el carro |
 | `catalogo` | Victus | Lugares, pistas y reconocimiento de nombres | No hay lugares que pedir: el carro para |
 | `bitacora` | Victus | Estado de la misión y lista de decisiones | No hay marcha sin registro: el carro para |
 | `robot` | Victus | Único que habla con el ESP32-S3 (estado, foto, órdenes) | Nadie consulta `/estado` y el firmware corta en 1,2 s |
+| `puente` | AWS (agente en el Victus) | Lleva las peticiones de AWS al `robot` del Victus por HTTPS saliente | El orquestador no renueva el permiso: el robot para el carro en 1,5 s |
 | `vla` | Victus | Une la caja de la cámara con el LiDAR y elige la acción | No sale la siguiente acción: el carro para |
 | `llm` | AWS (o nube) | Convierte la frase en lugares u objetos libres («tengo sed» → gaseosa o botella) | El carro no arranca; si ya iba, para |
 | `vlm` | AWS (o Victus) | Detecta todos los objetos de la foto con su caja y marca el pedido | El carro para |
 | `gpu` | AWS (o Victus) | Confirma que la NVIDIA está en uso | El VLM sale en rojo y el carro para |
-| Robot | las dos placas | Firmware 1.6 | No hay movimiento |
+| Robot | las dos placas | Firmware 1.7 | No hay movimiento |
 
 Tres protecciones hacen que el carro no se mueva si falta cualquiera:
 
-1. **Vigilante.** Durante la misión, el orquestador pregunta al monitor cada segundo. Con dos revisiones malas seguidas para el carro y anota en la bitácora qué servicio se apagó.
+1. **Vigilante.** Durante la misión o el manejo con el mando, el orquestador pregunta al monitor cada segundo. Con dos revisiones malas seguidas para el carro y anota en la bitácora qué servicio se apagó.
 2. **Permiso de hombre muerto.** El servicio robot solo acepta órdenes de movimiento mientras el orquestador renueve el permiso, cada 0,4 s. Si deja de renovarlo, el permiso vence a los 1,5 s y el robot manda parar. Si el carro se mueve sin permiso, también lo para.
 3. **Firmware.** Si el servicio robot se apaga, nadie consulta `/estado` y el S3 corta los motores en 1,2 s.
 
@@ -59,11 +60,71 @@ En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaz
 - **Visión:** la última foto con las cajas detectadas, y el botón «Detectar sin moverse» (mutación `mirar`), que prueba el modelo sin mover el carro.
 - **Radar LiDAR:** los ecos a 1, 2 y 4 m, el cono de la cámara y la línea del rumbo del objetivo.
 - **Telemetría** del carro, la **salud de cada microservicio** (marcado AWS o Victus) y la lista de decisiones.
+- **Mando PS4:** las barras de cada rueda, la presión de R2 y L2 y qué hace cada botón.
 - **PARAR** está siempre a la vista.
+
+La página pide usuario y clave (no el token). La sesión dura 12 horas; 5 claves malas seguidas bloquean esa IP 5 minutos. Un usuario nuevo se crea con `node gateway/crear-usuario.js ana`: imprime `ana:<sal>:<hash>`, que se pone en `USUARIOS` (varios separados por coma). Solo se guarda el hash, nunca la clave.
+
+## Panel en línea (AWS)
+
+En AWS corre todo menos el servicio `robot`, que tiene que estar junto al carro. La dirección es fija (IP elástica): **https://54-242-66-75.sslip.io/**. Caddy pide solo el certificado HTTPS.
+
+```
+Navegador ──HTTPS──► Caddy ─► gateway ─► orquestador, monitor, llm, vlm, vla...
+                        │                         │ "robot" = puente:8080
+Victus: agente ─HTTPS──►└─ /puente/* ◄── puente ◄─┘
+          │  (el Victus llama a AWS, AWS nunca llama al Victus)
+          ▼
+        robot ──WiFi──► ESP32-S3
+```
+
+El Victus no abre ningún puerto. El **agente** pregunta todo el tiempo a AWS «¿hay algo para el carro?» (long-poll HTTPS, saliente), lo ejecuta en el `robot` local y devuelve la respuesta. Una orden que nadie recogió a tiempo se descarta y nunca llega tarde. Si se corta internet, el orquestador deja de renovar el permiso y el `robot` del Victus para el carro en 1,5 s.
+
+**Despliegue automático:** cualquier push a `main` (tuyo o de un compañero con permiso de escritura en el repo) lanza la acción «Desplegar modelos en AWS». Esta pasa el commit a la EC2, que corre `infra/aws/desplegar.sh` **de ese mismo commit** y, si algo no queda sano, vuelve al commit anterior. Cambiar el propio despliegue también es solo hacer push. Lo único que pide `terraform apply` es `infra/aws/deploy.sh` (el arranque fijo) y la infraestructura.
+
+Usuarios del panel en AWS: `usuarios_panel` en `infra/aws/trading.auto.tfvars` (no se sube) y `terraform apply`. El siguiente despliegue ya los usa.
+
+La página solo está en línea mientras la EC2 con GPU esté encendida (unos 0,80 USD por hora).
+
+**En el Victus**, con `TOKEN` (el mismo de AWS), `PUENTE_URL=https://54-242-66-75.sslip.io/puente` y `ROBOT_URL=http://192.168.4.1` en `.env`, conectado al WiFi del carro y con internet:
+
+```powershell
+docker compose -f compose.victus.yaml up -d --build
+docker compose -f compose.victus.yaml logs -f agente     # "puente: conectando a ..."
+```
+
+En el panel, la tarjeta `puente` dice «Victus conectado» y `robot` sale LISTO cuando el S3 responde.
+
+## Mando PS4
+
+Es un modo aparte. **El modo autónomo no cambia:** las misiones usan las mismas velocidades y el mismo esquive de siempre. Mientras se maneja con el mando no se puede lanzar una misión, y viceversa.
+
+1. Emparejar el control por Bluetooth con el equipo que tiene el panel abierto (PC o portátil): mantener **SHARE + PS** hasta que la luz parpadee y elegir «Wireless Controller» en Bluetooth de Windows.
+2. Abrir el panel en Chrome o Edge y pulsar cualquier botón: la tarjeta dice «PS4 conectado».
+3. **OPTIONS** (o el botón «Activar manual») toma el carro.
+
+| Botón | Qué hace |
+|---|---|
+| **R2** | Adelante. La velocidad depende de cuánto se presione |
+| **L2** | Reversa, también proporcional |
+| **Joystick derecho ↔** y **cruceta ← →** | Girar. Sin gatillo, gira en el sitio |
+| **Cruceta ↑ ↓** | Avance / reversa suave |
+| **L1 / R1** | Girar en el sitio a la izquierda / derecha |
+| **○** | PARAR y soltar el mando |
+| **□** | Cambiar velocidad máxima: lenta 80, media 110, rápida 140 |
+| **✕** | Detectar sin moverse |
+| **△** | Soltar el mando y lanzar la misión escrita |
+| **SHARE** | Zoom del radar |
+
+El control vibra cuando el LiDAR siente algo muy cerca. Aun manejando a mano, el S3 quita el avance si hay un obstáculo al frente (deja girar y retroceder).
+
+El carro para solo si: se suelta el mando, se desconecta el control, se cambia de pestaña, la página deja de mandar órdenes 0,6 s, el S3 no recibe orden en 0,4 s, vence el permiso del orquestador (1,5 s) o se apaga cualquier microservicio. Como por internet una orden puede tardar más de 0,4 s, el `robot` del Victus repite la última cada 150 ms, pero solo mientras sigan llegando órdenes nuevas (0,7 s) y el permiso esté vigente.
+
+Necesita el firmware **1.7** en el S3 (ver abajo). Con 1.6, el panel dice «flashear 1.7» y el carro no se mueve con el mando.
 
 ## Antes de arrancar los contenedores
 
-1. En el S3, cargar otra vez `navegacion_autonoma/s3_integral/s3_integral.ino`. El DevKit que ya acepta PWM 140 no cambia. La cámara queda en 800×600. La página del carro debe seguir diciendo Versión 1.6 y, además, que acepta misiones del orquestador. Antes de cada foto el orquestador detiene el carro, mira y recién ahí lo mueve. Si ve el objeto pedido al frente, lo confirma y avanza hasta quedar cerca. Una silla u otro objeto cercano no cuenta como llegada. Mientras no lo confirme, explora con el esquive del LiDAR y no va derecho contra lo que tenga delante.
+1. En el S3, cargar otra vez `navegacion_autonoma/s3_integral/s3_integral.ino` (Arduino IDE: placa ESP32S3 Dev Module, PSRAM OPI, Flash 16 MB, partición «16M Flash (3MB APP/9.9MB FATFS)»). El DevKit, que ya acepta PWM entre −140 y 140, no cambia. La cámara queda en 800×600. La página del carro debe decir **Versión 1.7** y que acepta misiones del orquestador y el mando. Antes de cada foto el orquestador detiene el carro, mira y recién ahí lo mueve. Si ve el objeto pedido al frente, lo confirma y avanza hasta quedar cerca. Una silla u otro objeto cercano no cuenta como llegada. Mientras no lo confirme, explora con el esquive del LiDAR y no va derecho contra lo que tenga delante.
 2. Confirmar en `http://192.168.4.1/` el frente, el radio 150 mm y que los ángulos crecen hacia la izquierda.
 3. El Victus entra a Lamborgini, con la clave `andresx3`, y conserva internet por cable o por el celular. Sin internet el LLM de la nube sale apagado y el carro no se mueve.
 4. Copiar `.env.example` a `.env`. Cambiar `TOKEN` y poner en `LLM_URL` la dirección pública del contenedor de la nube. El mismo token va en los dos sitios.
@@ -95,7 +156,7 @@ Desde esta carpeta, con el `.env` ya escrito:
 docker compose --profile modelos up -d --build
 ```
 
-Abrir `http://localhost:4000/`. La página pide el token una vez y solo habla con `/graphql`. También se puede abrir `http://localhost:4000/graphql` y lanzar la consulta `iniciar`. Los servicios tienen que decir LISTO. Recién ahí se escribe la frase y se pulsa IR.
+Abrir `http://localhost:4000/` y entrar con un usuario de `USUARIOS`. La página solo habla con `/graphql`; los scripts pueden seguir usando `Authorization: Bearer <TOKEN>`. También se puede abrir `http://localhost:4000/graphql` y lanzar la consulta `iniciar`. Los servicios tienen que decir LISTO. Recién ahí se escribe la frase y se pulsa IR.
 
 Para la demostración, con una misión en marcha, apagar cualquier servicio detiene el carro en pocos segundos:
 
@@ -120,10 +181,11 @@ Estas pruebas de PC no mueven el carro:
 
 ```bash
 python3 pruebas/test_servicios.py
+python3 pruebas/test_puente_mando.py
 python3 pruebas/test_apagar.py      # levanta todos los servicios y apaga cada uno en plena marcha
-node --test gateway/resolvers.test.js
+(cd gateway && npm test)            # GraphQL e inicio de sesión
 ```
 
-`test_apagar.py` arranca los mismos `app.py` e `index.js` de los contenedores, con un carro y un modelo simulados. Necesita `npm ci` en `gateway/` para incluir el gateway. Comprueba que, con todo encendido, el carro sigue buscando, y que al apagar cada uno de los nueve servicios no vuelve a recibir órdenes de movimiento.
+`test_apagar.py` arranca los mismos `app.py` e `index.js` de los contenedores, con un carro y un modelo simulados. Necesita `npm ci` en `gateway/` para incluir el gateway. Comprueba que, con todo encendido, el carro sigue buscando, y que al apagar cada uno de los nueve servicios no vuelve a recibir órdenes de movimiento. Lo repite con la pila de la nube (robot detrás del puente y del agente, también apagando esos dos) y con el mando PS4: soltar el mando o apagar orquestador, monitor, puente, agente o robot deja el carro quieto.
 
 El carro, con los motores sin alimentación, se comprueba en `navegacion_autonoma` con `python3 pruebas/verificar.py`. Después hace falta la prueba en el piso, con PARAR a mano: una frase hacia una gaseosa, la secuencia cocina-baño-garaje y apagar cada servicio.

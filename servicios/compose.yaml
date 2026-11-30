@@ -18,6 +18,8 @@ services:
       - "4000:4000"
     environment:
       TOKEN: ${TOKEN:?}
+      # Usuarios de la pagina: node gateway/crear-usuario.js <nombre>
+      USUARIOS: ${USUARIOS:-}
       ORQUESTADOR_URL: http://orquestador:8080
       MONITOR_URL: http://monitor:8080
       BITACORA_URL: http://bitacora:8080

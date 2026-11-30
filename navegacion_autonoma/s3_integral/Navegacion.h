@@ -22,9 +22,10 @@ class Navegacion {
   static constexpr float ABIERTO_MM = 8000.0f;
   static constexpr int PWM = 140;       // de 255; mas torque en recta y pivote
   static constexpr int PWM_RETRO = 120;
+  static constexpr uint32_t MANUAL_MS = 400; // sin una orden nueva del mando en este tiempo, para
   enum Fase {
     PARADO, RECTO, PAUSA_GIRO, IZQUIERDA, DERECHA, RETROCESO,
-    ESPERANDO_ESPACIO, ESPERANDO_DATOS, FALLO
+    ESPERANDO_ESPACIO, ESPERANDO_DATOS, FALLO, MANUAL
   };
   enum Siguiente { HACER_PIVOTE, HACER_RETRO };
 
@@ -74,6 +75,19 @@ class Navegacion {
     return true;
   }
 
+  // Mando manual: velocidad por lado (-PWM..PWM, negativo = reversa). Hay que repetirla
+  // antes de MANUAL_MS o el carro para solo. El LiDAR quita el avance contra un obstaculo.
+  bool aplicarManual(int izq, int der, const ConfigNavegacion &c, uint32_t ahora) {
+    if (!c.valida()) { fallar("Configura frente, radio y sentido del LiDAR"); return false; }
+    if (izq < -PWM || izq > PWM || der < -PWM || der > PWM) return false;
+    if (fase != MANUAL) { yawManiobra = 0; libres = 0; retroHecho = false; }
+    fase = MANUAL; directa = false; orden = "manual";
+    manualIzq = izq; manualDer = der; ultimoManual = ahora;
+    izquierda = izq; derecha = der;
+    motivo = (izq || der) ? "Mando manual" : "Mando manual en pausa";
+    return true;
+  }
+
   static uint16_t medida(const uint16_t *mapa, int i) {
     const uint16_t a = mapa[2 * i], b = mapa[2 * i + 1];
     return !a ? b : !b ? a : a < b ? a : b;
@@ -97,6 +111,7 @@ class Navegacion {
       case ESPERANDO_ESPACIO: return "Espera espacio";
       case ESPERANDO_DATOS: return "Espera LiDAR";
       case FALLO: return "Fallo";
+      case MANUAL: return "Manual";
     }
     return "Parado";
   }
@@ -163,6 +178,21 @@ class Navegacion {
                   uint32_t barrido, uint32_t ahora) {
     if (!activa()) return;
     if (!c.valida()) { fallar("Configuracion de geometria invalida"); return; }
+    if (fase == MANUAL) {
+      if (!sensor) { parar("Manual sin LiDAR"); return; }
+      if (ahora - ultimoManual > MANUAL_MS) { parar("Mando sin senal"); return; }
+      int l = manualIzq, r = manualDer;
+      const int avance = (l + r) / 2;
+      if (avance > 0 && hayQueRetroceder(mapa, c)) {
+        // Se quita solo la parte que empuja hacia adelante: girar y retroceder siguen.
+        l -= avance; r -= avance;
+        motivo = "Obstaculo al frente: solo giro o reversa";
+      } else {
+        motivo = (l || r) ? "Mando manual" : "Mando manual en pausa";
+      }
+      izquierda = l; derecha = r;
+      return;
+    }
     if (directa) {
       if (!sensor) { parar("Mision sin LiDAR"); return; }
       if (fase == RECTO && hayQueRetroceder(mapa, c)) { parar("Parado al lado del objetivo"); return; }
@@ -241,7 +271,8 @@ class Navegacion {
   }
 
  private:
-  uint32_t inicioFase = 0, ultimoBarrido = UINT32_MAX, ultimoTick = 0;
+  uint32_t inicioFase = 0, ultimoBarrido = UINT32_MAX, ultimoTick = 0, ultimoManual = 0;
+  int manualIzq = 0, manualDer = 0;
   uint8_t libres = 0;
   bool retroHecho = false;
   Siguiente siguiente = HACER_PIVOTE;

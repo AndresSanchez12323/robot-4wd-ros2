@@ -83,6 +83,14 @@ const typeDefs = `#graphql
     frenteLibre: Boolean!
     radio: Int!
     celdas: [Celda!]!
+    mando: Boolean!
+  }
+
+  type Mando {
+    ok: Boolean!
+    izq: Int!
+    der: Int!
+    detalle: String!
   }
 
   type Lugar {
@@ -102,6 +110,9 @@ const typeDefs = `#graphql
     iniciar(texto: String!): Mision!
     parar: Mision!
     mirar(objeto: String!): Percepcion!
+    "Control de PS4: velocidad por lado, -140..140 (negativo = reversa). Repetir cada ~120 ms."
+    manejar(izq: Int!, der: Int!): Mando!
+    soltarMando: Mando!
   }
 `;
 
@@ -220,7 +231,15 @@ function comoTelemetria(datos) {
     frenteLibre: l.frente_libre === true,
     radio: Math.round(numero(l.radio, numero(e.radio, 150))),
     celdas: comoCeldas(l.celdas),
+    mando: d.mando === true,
   };
+}
+
+const PWM_MANDO = 140;
+
+function velocidadMando(valor) {
+  if (!Number.isInteger(valor) || valor < -PWM_MANDO || valor > PWM_MANDO) throw new Error("velocidad");
+  return valor;
 }
 
 async function obtenerJson(url, opciones, fetcher) {
@@ -331,6 +350,26 @@ function crearResolvers(env, fetcher) {
           throw new Error(respuesta.datos && respuesta.datos.detalle ? respuesta.datos.detalle : "no pude mirar");
         }
         return leerPercepcion(true);
+      },
+      manejar: async (_padre, args, contexto) => {
+        exigirToken(contexto.authorization, token);
+        const izq = velocidadMando(args.izq);
+        const der = velocidadMando(args.der);
+        const respuesta = await obtenerJson(destino.orquestador + "/api/manual", {
+          method: "POST",
+          headers: { ...haciaOrquestador, "Content-Type": "application/json" },
+          body: JSON.stringify({ izq, der }),
+          timeout: 2500,
+        }, fetcher);
+        const detalle = respuesta.datos && respuesta.datos.detalle ? String(respuesta.datos.detalle) : "";
+        return { ok: respuesta.ok, izq, der, detalle: respuesta.ok ? "manual" : detalle || "mando rechazado" };
+      },
+      soltarMando: async (_padre, _args, contexto) => {
+        exigirToken(contexto.authorization, token);
+        const respuesta = await obtenerJson(destino.orquestador + "/api/manual/soltar", {
+          method: "POST", headers: haciaOrquestador, timeout: 2500,
+        }, fetcher);
+        return { ok: respuesta.ok, izq: 0, der: 0, detalle: "mando suelto" };
       },
       parar: async (_padre, _args, contexto) => {
         exigirToken(contexto.authorization, token);

@@ -39,6 +39,8 @@ portMUX_TYPE muxEstado = portMUX_INITIALIZER_UNLOCKED;
 EstadoIntegral estado;
 std::atomic<bool> solicitudStop{false};
 std::atomic<int> misionPendiente{0};
+// Orden del mando: bit 20 = hay orden; bits 10-19 = izquierda + 512; bits 0-9 = derecha + 512.
+std::atomic<uint32_t> manualPendiente{0};
 std::atomic<bool> videoActivo{false};
 std::atomic<uint32_t> ultimoFrame{0}, ultimoNavegador{0};
 std::atomic<uint32_t> fpsDecimas{0};
@@ -70,7 +72,7 @@ button{font-size:19px;padding:14px 22px;border:0;border-radius:8px;margin:8px 10
 pre{white-space:pre-wrap;background:#203c55;padding:14px;border-radius:8px;overflow-wrap:anywhere}
 </style></head><body>
 <h1>Robot 4WD · navegación continua</h1>
-<p>Version 1.6: avanza hasta que pulses PARAR. Motores al 140 de 255. Si hay un obstaculo, gira sin parar hasta que el frente quede libre y sigue. Si esta muy cerca, retrocede y vuelve a girar. Tambien acepta misiones del orquestador: explorar, avanzar, girar y parar al lado del objetivo.</p>
+<p>Version 1.7: avanza hasta que pulses PARAR. Motores al 140 de 255. Si hay un obstaculo, gira sin parar hasta que el frente quede libre y sigue. Si esta muy cerca, retrocede y vuelve a girar. Tambien acepta misiones del orquestador: explorar, avanzar, girar y parar al lado del objetivo, y el mando manual (PS4) con velocidad proporcional y reversa.</p>
 <p>Carga sin cable: une el computador a Lamborgini y en Arduino IDE elige el puerto de red robot-s3 o robot-devkit. Usa la clave de la red Wi-Fi. El carro debe estar quieto; al cargar se reinicia.</p>
 <p>ARRANCAR inicia el avance sin limite de centimetros. Un hueco del LiDAR detras o a un lado no frena el carro. Si hay un obstaculo, gira hacia el lado libre y sigue girando hasta encontrar por donde avanzar. Si esta a menos de unos 23 cm, retrocede y continua el giro. PARAR cancela la marcha. Si se pierde el LiDAR, espera y reanuda solo. STOP, el enlace, la MPU o una rueda que no gira cancelan la marcha.</p>
 <div class="paneles"><div class="panel"><h2>Camara OV5640</h2>
@@ -170,7 +172,7 @@ esp_err_t estadoWeb(httpd_req_t *req) {
   }
   char json[3800];
   snprintf(json, sizeof(json),
-    "{\"version\":\"1.6\",\"horario\":%u,\"ultimaParada\":\"%s\",\"orden\":\"%s\",\"activa\":%u,\"configurada\":%u,\"frente\":%d,\"radio\":%d,\"permiso\":%u,\"camara\":%u,\"lidar\":%u,\"enlace\":%u,\"imu\":%u,"
+    "{\"version\":\"1.7\",\"horario\":%u,\"ultimaParada\":\"%s\",\"orden\":\"%s\",\"activa\":%u,\"configurada\":%u,\"frente\":%d,\"radio\":%d,\"permiso\":%u,\"camara\":%u,\"lidar\":%u,\"enlace\":%u,\"imu\":%u,"
     "\"moviendo\":%u,\"operador\":%u,\"minimo\":%u,\"sectores\":%u,\"paquetes\":%lu,"
     "\"errores\":%lu,\"barridos\":%lu,\"fps\":%.1f,\"distancia\":%.1f,"
     "\"bytesLidar\":%lu,\"erroresCabecera\":%lu,\"erroresChecksum\":%lu,\"iniciosLidar\":%lu,"
@@ -240,7 +242,7 @@ esp_err_t misionWeb(httpd_req_t *req) {
       httpd_query_key_value(query, "accion", accion, sizeof(accion)) != ESP_OK)
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Falta la accion");
   if (strcmp(accion, "parar") == 0) {
-    misionPendiente.store(0);
+    misionPendiente.store(0); manualPendiente.store(0);
     solicitudStop.store(true);
     return httpd_resp_send(req, "STOP solicitado", HTTPD_RESP_USE_STRLEN);
   }
@@ -256,9 +258,36 @@ esp_err_t misionWeb(httpd_req_t *req) {
   return httpd_resp_send(req, "Orden de mision recibida", HTTPD_RESP_USE_STRLEN);
 }
 
+esp_err_t manualWeb(httpd_req_t *req) {
+  if (!peticionLocal(req)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Peticion invalida");
+  char query[80], texto[8];
+  int lado[2];
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK)
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Faltan izq y der");
+  const char *claves[2] = {"izq", "der"};
+  for (int i = 0; i < 2; ++i) {
+    char *fin = nullptr;
+    if (httpd_query_key_value(query, claves[i], texto, sizeof(texto)) != ESP_OK)
+      return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Faltan izq y der");
+    const long valor = strtol(texto, &fin, 10);
+    if (fin == texto || *fin || valor < -Navegacion::PWM || valor > Navegacion::PWM)
+      return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Velocidad fuera de rango");
+    lado[i] = static_cast<int>(valor);
+  }
+  EstadoIntegral copia;
+  portENTER_CRITICAL(&muxEstado);
+  copia = estado;
+  portEXIT_CRITICAL(&muxEstado);
+  if (!copia.permiso || !copia.enlace || !copia.imu)
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Faltan condiciones. Revisa los indicadores.");
+  manualPendiente.store((1u << 20) | (static_cast<uint32_t>(lado[0] + 512) << 10) |
+                        static_cast<uint32_t>(lado[1] + 512));
+  return httpd_resp_send(req, "Orden manual recibida", HTTPD_RESP_USE_STRLEN);
+}
+
 esp_err_t pararWeb(httpd_req_t *req) {
   if (!peticionLocal(req)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Peticion invalida");
-  misionPendiente.store(0);
+  misionPendiente.store(0); manualPendiente.store(0);
   solicitudStop.store(true);
   return httpd_resp_send(req, "STOP solicitado", HTTPD_RESP_USE_STRLEN);
 }
@@ -323,11 +352,13 @@ bool iniciarServidores() {
   web.server_port = 80;
   web.stack_size = 8192;
   web.send_wait_timeout = 5;
+  web.max_uri_handlers = 12;
   if (httpd_start(&servidorWeb, &web) != ESP_OK) return false;
   bool bien = registrarRuta(servidorWeb, "/", HTTP_GET, paginaWeb) &&
     registrarRuta(servidorWeb, "/estado", HTTP_GET, estadoWeb) &&
     registrarRuta(servidorWeb, "/avanzar", HTTP_POST, avanzarWeb) &&
     registrarRuta(servidorWeb, "/mision", HTTP_POST, misionWeb) &&
+    registrarRuta(servidorWeb, "/manual", HTTP_POST, manualWeb) &&
     registrarRuta(servidorWeb, "/configurar", HTTP_POST, configurarWeb) &&
     registrarRuta(servidorWeb, "/stop", HTTP_POST, pararWeb) &&
     registrarRuta(servidorWeb, "/captura", HTTP_GET, capturaWeb);
@@ -449,7 +480,7 @@ void setup() {
   });
   ArduinoOTA.begin();
   servidoresListos = iniciarServidores();
-  Serial.printf("AUTONOMO S3 V1.6 GIRA HASTA SALIR | camara=%u web=%u | LiDAR RX1 TX2\n", camaraIniciada, servidoresListos);
+  Serial.printf("AUTONOMO S3 V1.7 GIRA HASTA SALIR | camara=%u web=%u | LiDAR RX1 TX2\n", camaraIniciada, servidoresListos);
   Serial.println("OTA: puerto de red robot-s3");
   Serial.print("Pagina http://"); Serial.println(WiFi.softAPIP());
   Serial.println("Wi-Fi Lamborgini | motores parados hasta nueva orden");
@@ -489,7 +520,7 @@ void loop() {
   const bool permiso = salud && sensor && config.valida();
   const bool estabaActiva = navegacion.activa();
   if (solicitudStop.exchange(false)) {
-    misionPendiente.store(0);
+    misionPendiente.store(0); manualPendiente.store(0);
     xQueueReset(solicitudesInicio);
     navegacion.parar(); snprintf(ultimaParada, sizeof(ultimaParada), "STOP o cambio de configuracion"); corrida = 0; enviarRobot(enlace, "STOP");
   } else {
@@ -514,6 +545,15 @@ void loop() {
         corrida = orden;
       }
       navegacion.aplicarMision(mision, config, ahora);
+    }
+    const uint32_t manual = manualPendiente.exchange(0);
+    if (manual && permiso && !causa) {
+      if (!navegacion.activa()) {
+        if (++orden == 0) ++orden;
+        corrida = orden;
+      }
+      navegacion.aplicarManual(static_cast<int>((manual >> 10) & 1023) - 512,
+                               static_cast<int>(manual & 1023) - 512, config, ahora);
     }
     navegacion.integrar(gzDevkit, ahora);
     navegacion.actualizar(lidar.distancias, config, sensor, lidar.barridos, ahora);

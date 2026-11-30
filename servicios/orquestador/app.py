@@ -4,16 +4,20 @@ Cada paso llama a otro microservicio. Si uno no contesta, la compensacion es par
 Mientras dura la mision corren dos hilos:
   - permiso: renueva cada 0,4 s el permiso del servicio robot (si este proceso muere, vence).
   - vigilante: pregunta al monitor cada segundo; dos revisiones malas seguidas paran el carro.
+
+El mando manual (control de PS4 en la pagina) es la otra saga: usa el mismo permiso y el
+mismo vigilante, y ademas se suelta solo si el mando deja de mandar ordenes por 0,6 s.
 """
 
 import os
 import sys
 import threading
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from comun.servicio import Base, al_apagar, leer_json, pedir, responder, servir, token_valido
-from orquestador.logica import ACCIONES, Vigia, llegada, seguir_busqueda
+from orquestador.logica import ACCIONES, Vigia, llegada, seguir_busqueda, velocidades_mando
 
 TOKEN = os.environ.get("TOKEN", "")
 URLS = {nombre: os.environ.get(nombre.upper() + "_URL", "").rstrip("/")
@@ -23,6 +27,7 @@ PASOS = int(os.environ.get("PASOS_POR_LUGAR", "40"))
 GIRO_SEGUNDOS = 0.35
 AVANCE_SEGUNDOS = 0.8
 ACERCAR_SEGUNDOS = 1.2
+MANDO_SILENCIO = 0.6
 
 
 class Caido(Exception):
@@ -33,6 +38,7 @@ candado = threading.Lock()
 en_curso = threading.Event()
 detener = threading.Event()
 motivo = {"texto": ""}
+mando = {"fin": None, "ultimo": 0.0}
 
 
 def viene_del_gateway(handler):
@@ -118,11 +124,14 @@ def _renovar_permiso(fin):
 
 def _vigilar(fin):
     vigia = Vigia()
-    while not fin.wait(1.0):
+    espera = 1.0
+    while not fin.wait(espera):
         caidos = vigia.anotar(_revision())
         if caidos:
             _cortar("Se apago: " + ", ".join(caidos))
             return
+        # Tras una revision mala se confirma enseguida: no se esperan dos segundos completos.
+        espera = 1.0 if vigia.fallos == 0 else 0.2
 
 
 def _estado():
@@ -143,6 +152,66 @@ def _esperar_quieto():
             return True
         detener.wait(0.1)
     return False
+
+
+def _mando_activo():
+    with candado:
+        return mando["fin"] is not None
+
+
+def _soltar_mando(fin, texto):
+    with candado:
+        if mando["fin"] is not fin:
+            return
+        mando["fin"] = None
+        en_curso.clear()
+    fin.set()
+    try:
+        _llamar("robot", "/soltar", {})
+    except Caido:
+        _parar_robot()
+    _publicar_seguro(estado="detenida", detalle=texto, accion="parar")
+
+
+def _cuidar_mando(fin):
+    """Suelta el mando si deja de llegar ordenes o si algo pidio parar."""
+    while not fin.wait(0.1):
+        with candado:
+            silencio = time.monotonic() - mando["ultimo"]
+        if detener.is_set():
+            _soltar_mando(fin, "Mando detenido: " + (motivo["texto"] or "parada"))
+            return
+        if silencio > MANDO_SILENCIO:
+            _soltar_mando(fin, "Mando sin senal; el carro quedo quieto")
+            return
+
+
+def _empezar_mando():
+    """Toma el carro para el mando. Devuelve el evento fin o lanza Caido / ValueError."""
+    with candado:
+        if en_curso.is_set():
+            raise ValueError("hay una mision en curso")
+        en_curso.set()
+    try:
+        revision = _revision()
+        if not revision or not revision.get("listo"):
+            faltan = revision.get("faltan") if revision else ["monitor"]
+            raise Caido("faltan " + ", ".join(map(str, faltan)))
+        _llamar("robot", "/permiso", {}, timeout=1.5)
+    except Caido:
+        en_curso.clear()
+        raise
+    detener.clear()
+    motivo["texto"] = ""
+    fin = threading.Event()
+    with candado:
+        mando["fin"] = fin
+        mando["ultimo"] = time.monotonic()
+    threading.Thread(target=_renovar_permiso, args=(fin,), daemon=True).start()
+    threading.Thread(target=_vigilar, args=(fin,), daemon=True).start()
+    threading.Thread(target=_cuidar_mando, args=(fin,), daemon=True).start()
+    _publicar_seguro(estado="manual", detalle="Mando manual (PS4)", lugar="", accion="manual")
+    return fin
 
 
 def _ciclo(texto):
@@ -265,7 +334,8 @@ class Orquestador(Base):
     def do_GET(self):
         if self.ruta() == "/salud":
             responder(self, 200, {"servicio": "orquestador", "sano": True,
-                                  "detalle": "mision en curso" if en_curso.is_set() else "esperando"})
+                                  "detalle": "mando manual" if _mando_activo() else
+                                  "mision en curso" if en_curso.is_set() else "esperando"})
             return
         self.rechazar(404, "La entrada es el gateway GraphQL")
 
@@ -279,6 +349,16 @@ class Orquestador(Base):
         ruta = self.ruta()
         if ruta == "/api/mirar":
             self._mirar_ahora()
+            return
+        if ruta == "/api/manual":
+            self._manual()
+            return
+        if ruta == "/api/manual/soltar":
+            with candado:
+                fin = mando["fin"]
+            if fin is not None:
+                _soltar_mando(fin, "Mando soltado por el operador")
+            responder(self, 200, {"sano": True, "detalle": "mando suelto"})
             return
         if ruta == "/api/parar":
             _cortar("Parada pedida por el operador")
@@ -306,6 +386,35 @@ class Orquestador(Base):
         threading.Thread(target=_ciclo, args=(texto.strip(),), daemon=True).start()
         responder(self, 202, {"sano": True, "detalle": "mision aceptada"})
 
+
+    def _manual(self):
+        try:
+            izq, der = velocidades_mando(leer_json(self, 500))
+        except ValueError:
+            self.rechazar(400, "velocidad")
+            return
+        with candado:
+            fin = mando["fin"]
+        if fin is None:
+            try:
+                fin = _empezar_mando()
+            except ValueError as exc:
+                self.rechazar(409, str(exc))
+                return
+            except Caido as caido:
+                self.rechazar(503, "No se puede manejar: " + str(caido))
+                return
+        if detener.is_set():
+            self.rechazar(409, "mando detenido")
+            return
+        with candado:
+            mando["ultimo"] = time.monotonic()
+        try:
+            _llamar("robot", "/orden", {"accion": "manual", "izq": izq, "der": der}, timeout=1.5)
+        except Caido:
+            self.rechazar(503, "el carro no acepto la orden")
+            return
+        responder(self, 200, {"sano": True, "izq": izq, "der": der})
 
     def _mirar_ahora(self):
         try:

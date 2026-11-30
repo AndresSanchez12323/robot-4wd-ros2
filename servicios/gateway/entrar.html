@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Robot 4WD · Entrar</title>
+<style>
+:root{--fondo:#0b1520;--panel:#13243a;--panel2:#1a2f48;--borde:#25405f;--texto:#e6f0fa;--suave:#8fa6be;--acento:#3ec5ff;--mal:#ff5c6c}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#13304d,var(--fondo) 60%);color:var(--texto);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px}
+form{width:100%;max-width:360px;background:var(--panel);border:1px solid var(--borde);border-radius:18px;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+h1{margin:0 0 4px;font-size:24px}
+p{margin:0 0 22px;color:var(--suave);font-size:14px}
+label{display:block;font-size:13px;color:var(--suave);margin:14px 0 6px}
+input{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);font-size:16px}
+input:focus{outline:2px solid var(--acento);outline-offset:1px}
+button{width:100%;margin-top:22px;padding:12px;border:0;border-radius:10px;background:var(--acento);color:#04233a;font-weight:700;font-size:16px;cursor:pointer}
+.error{min-height:20px;margin-top:14px;color:var(--mal);font-size:14px}
+</style>
+</head>
+<body>
+<form method="post" action="/entrar" autocomplete="on">
+  <h1>🤖 Robot 4WD</h1>
+  <p>Centro de misión · inicia sesión para ver y manejar el carro.</p>
+  <label for="usuario">Usuario</label>
+  <input id="usuario" name="usuario" autocomplete="username" required maxlength="32" autofocus>
+  <label for="clave">Clave</label>
+  <input id="clave" name="clave" type="password" autocomplete="current-password" required maxlength="200">
+  <button type="submit">Entrar</button>
+  <div class="error" id="error" role="alert"></div>
+</form>
+<script>
+const e = new URLSearchParams(location.search).get('error');
+document.getElementById('error').textContent =
+  e === 'bloqueado' ? 'Demasiados intentos. Espera 5 minutos.' : e ? 'Usuario o clave incorrectos.' : '';
+</script>
+</body>
+</html>

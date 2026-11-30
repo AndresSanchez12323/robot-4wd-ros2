@@ -1,0 +1,31 @@
+name: robot-victus
+
+# Lo unico que corre en el Victus cuando el panel esta en AWS: el servicio robot (habla con el
+# ESP32-S3 por el WiFi del carro) y el agente del puente (llama a AWS por HTTPS, saliente).
+# No abre puertos. Necesita en servicios/.env:
+#   TOKEN=<el mismo de AWS>   PUENTE_URL=https://<dominio>/puente   ROBOT_URL=http://192.168.4.1
+#
+#   docker compose -f compose.victus.yaml up -d --build
+
+services:
+  robot:
+    build:
+      context: .
+      dockerfile: robot/Dockerfile
+    restart: unless-stopped
+    environment:
+      TOKEN: ${TOKEN:?}
+      CARRO_URL: ${ROBOT_URL:-http://192.168.4.1}
+
+  agente:
+    build:
+      context: .
+      dockerfile: puente/Dockerfile
+    restart: unless-stopped
+    command: ["python3", "-u", "puente/agente.py"]
+    environment:
+      TOKEN: ${TOKEN:?}
+      PUENTE_URL: ${PUENTE_URL:?}
+      ROBOT_LOCAL: http://robot:8080
+    depends_on:
+      - robot

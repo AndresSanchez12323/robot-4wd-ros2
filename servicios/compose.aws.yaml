@@ -1,4 +1,13 @@
 name: robot-modelos-aws
+
+# En la EC2 de AWS corre todo menos el robot. El robot sigue en el Victus, junto al carro,
+# y se llega a el por el puente: el agente del Victus llama a https://DOMINIO/puente (saliente).
+# Para los demas servicios, "el robot" es http://puente:8080 (misma API).
+# Solo Caddy publica puertos (80 y 443). El proxy nginx queda en 127.0.0.1 para el tunel SSM.
+
+x-python: &python
+  restart: unless-stopped
+
 services:
   modelo:
     image: ghcr.io/ggml-org/llama.cpp:server-cuda@sha256:3f825497190fed44861c374495ad662c995c9f3efc375bcfea4f560734b6a6a3
@@ -26,18 +35,18 @@ services:
       - --image-max-tokens
       - "768"
   llm:
+    <<: *python
     build:
       context: .
       dockerfile: llm/Dockerfile
-    restart: unless-stopped
     environment:
       TOKEN: ${TOKEN:?}
       MODELO_URL: http://modelo:8080
   vlm:
+    <<: *python
     build:
       context: .
       dockerfile: vlm/Dockerfile
-    restart: unless-stopped
     environment:
       TOKEN: ${TOKEN:?}
       MODELO_URL: http://modelo:8080
@@ -51,6 +60,111 @@ services:
     gpus: all
     environment:
       CAPAS_EN_GPU: "99"
+
+  puente:
+    <<: *python
+    build:
+      context: .
+      dockerfile: puente/Dockerfile
+    environment:
+      TOKEN: ${TOKEN:?}
+  vla:
+    <<: *python
+    build:
+      context: .
+      dockerfile: vla/Dockerfile
+    environment:
+      TOKEN: ${TOKEN:?}
+      CAMARA_CAMPO_GRADOS: ${CAMARA_CAMPO_GRADOS:-60}
+  catalogo:
+    <<: *python
+    build:
+      context: .
+      dockerfile: catalogo/Dockerfile
+    environment:
+      TOKEN: ${TOKEN:?}
+  bitacora:
+    <<: *python
+    build:
+      context: .
+      dockerfile: bitacora/Dockerfile
+    environment:
+      TOKEN: ${TOKEN:?}
+  monitor:
+    <<: *python
+    build:
+      context: .
+      dockerfile: monitor/Dockerfile
+    environment:
+      TOKEN: ${TOKEN:?}
+      EXIGIR_GPU: "1"
+      GATEWAY_URL: http://gateway:4000
+      ORQUESTADOR_URL: http://orquestador:8080
+      CATALOGO_URL: http://catalogo:8080
+      BITACORA_URL: http://bitacora:8080
+      LLM_URL: http://llm:8080
+      VLM_URL: http://vlm:8080
+      GPU_URL: http://gpu:8080
+      VLA_URL: http://vla:8080
+      PUENTE_URL: http://puente:8080/puente
+      ROBOT_URL: http://puente:8080
+  orquestador:
+    <<: *python
+    build:
+      context: .
+      dockerfile: orquestador/Dockerfile
+    environment:
+      TOKEN: ${TOKEN:?}
+      LLM_URL: http://llm:8080
+      VLM_URL: http://vlm:8080
+      VLA_URL: http://vla:8080
+      ROBOT_URL: http://puente:8080
+      CATALOGO_URL: http://catalogo:8080
+      BITACORA_URL: http://bitacora:8080
+      MONITOR_URL: http://monitor:8080
+    depends_on:
+      - catalogo
+      - bitacora
+      - puente
+      - vla
+      - monitor
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      TOKEN: ${TOKEN:?}
+      USUARIOS: ${USUARIOS:-}
+      EN_NUBE: "1"
+      COOKIE_SEGURA: "1"
+      CONFIAR_PROXY: "1"
+      ORQUESTADOR_URL: http://orquestador:8080
+      MONITOR_URL: http://monitor:8080
+      BITACORA_URL: http://bitacora:8080
+      ROBOT_URL: http://puente:8080
+      CATALOGO_URL: http://catalogo:8080
+    depends_on:
+      - orquestador
+      - monitor
+      - bitacora
+      - puente
+
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    environment:
+      DOMINIO: ${DOMINIO:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - gateway
+      - puente
   proxy:
     build:
       context: .
@@ -60,5 +174,11 @@ services:
       - llm
       - vlm
       - gpu
+      - gateway
+      - puente
     ports:
       - "127.0.0.1:8080:8080"
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -10,9 +10,9 @@ from monitor.logica import revisar
 
 PUERTO = int(os.environ.get("PUERTO", "8080"))
 EXIGIR_GPU = os.environ.get("EXIGIR_GPU", "1") == "1"
-NOMBRES = ("gateway", "orquestador", "catalogo", "bitacora", "llm", "vlm", "gpu", "vla", "robot")
+NOMBRES = ("gateway", "orquestador", "catalogo", "bitacora", "llm", "vlm", "gpu", "vla", "puente", "robot")
 DESTINOS = [(nombre, os.environ.get(nombre.upper() + "_URL", "")) for nombre in NOMBRES
-            if nombre != "gpu" or EXIGIR_GPU]
+            if (nombre != "gpu" or EXIGIR_GPU) and (nombre != "puente" or os.environ.get("PUENTE_URL"))]
 
 
 def _consultar(url):

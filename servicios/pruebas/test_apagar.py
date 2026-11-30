@@ -4,6 +4,9 @@ Arranca los procesos reales (los mismos app.py e index.js de los contenedores) e
 equipo. El ESP32-S3 y llama.cpp se simulan: el carro falso imita el corte del firmware
 cuando pasan 1,2 s sin GET /estado. No usa la red del carro ni mueve motores.
 
+La segunda parte repite todo con la pila de la nube: el robot detras del puente y el agente
+del Victus, como en AWS. Tambien prueba el mando PS4 (modo manual).
+
     python pruebas/test_apagar.py
 """
 
@@ -24,7 +27,7 @@ from urllib.request import Request, urlopen
 RAIZ = Path(__file__).resolve().parents[1]
 TOKEN = "token-de-prueba-0123456789"
 JPEG = b"\xff\xd8" + b"\x10" * 300 + b"\xff\xd9"
-MOVER = ("explorar", "avanzar", "girar_izquierda", "girar_derecha")
+MOVER = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "manual")
 HAY_GATEWAY = shutil.which("node") and (RAIZ / "gateway" / "node_modules").is_dir()
 
 
@@ -79,13 +82,13 @@ class Carro:
                     carro._vencer()
                     carro.latido = time.monotonic()
                     activa = int(carro.accion != "parar")
-                estado = {"version": "1.6", "enlace": 1, "imu": 1, "lidar": 1, "configurada": 1, "permiso": 1,
+                estado = {"version": "1.7", "enlace": 1, "imu": 1, "lidar": 1, "configurada": 1, "permiso": 1,
                           "operador": 1, "activa": activa, "moviendo": activa, "ultimaParada": "Ninguna",
                           "frente": 0, "radio": 150, "horario": 1, "mapa": [2000] * 72}
                 self._enviar("application/json", json.dumps(estado).encode())
 
             def do_POST(self):
-                accion = self.path.split("accion=", 1)[-1]
+                accion = "manual" if self.path.startswith("/manual") else self.path.split("accion=", 1)[-1]
                 with carro.candado:
                     carro.accion = accion
                     carro.ordenes.append((time.monotonic(), accion))
@@ -136,7 +139,7 @@ def _servidor(manejador):
 class Pila:
     """Todos los microservicios del Victus y de AWS, cada uno en su proceso."""
 
-    def __init__(self):
+    def __init__(self, nube=False):
         self.carro = Carro()
         self.servidores = [_servidor(self.carro.manejador()), _servidor(Modelo)]
         carro_url = "http://127.0.0.1:%d" % self.servidores[0].server_port
@@ -144,19 +147,26 @@ class Pila:
         nombres = ["catalogo", "robot", "bitacora", "vla", "llm", "vlm", "monitor", "orquestador"]
         if HAY_GATEWAY:
             nombres.append("gateway")
+        if nube:
+            nombres += ["puente", "agente"]
         self.puertos = {nombre: puerto_libre() for nombre in nombres}
         url = {nombre: "http://127.0.0.1:%d" % puerto for nombre, puerto in self.puertos.items()}
+        # En la nube nadie habla directo con el robot: todos llaman al puente.
+        robot_visto = url["puente"] if nube else url["robot"]
         comun = {"TOKEN": TOKEN, "PYTHONPATH": str(RAIZ), "PYTHONDONTWRITEBYTECODE": "1", "EXIGIR_GPU": "0"}
         extra = {
             "robot": {"CARRO_URL": carro_url},
             "llm": {"MODELO_URL": modelo_url},
             "vlm": {"MODELO_URL": modelo_url},
-            "monitor": {nombre.upper() + "_URL": direccion for nombre, direccion in url.items() if nombre != "monitor"},
-            "orquestador": {clave + "_URL": url[clave.lower()] for clave in
-                            ("LLM", "VLM", "VLA", "ROBOT", "CATALOGO", "BITACORA", "MONITOR")},
+            "monitor": dict({nombre.upper() + "_URL": direccion for nombre, direccion in url.items()
+                             if nombre != "monitor"}, ROBOT_URL=robot_visto),
+            "orquestador": dict({clave + "_URL": url[clave.lower()] for clave in
+                                 ("LLM", "VLM", "VLA", "CATALOGO", "BITACORA", "MONITOR")}, ROBOT_URL=robot_visto),
             "gateway": {"ORQUESTADOR_URL": url["orquestador"], "MONITOR_URL": url["monitor"],
-                        "BITACORA_URL": url["bitacora"], "ROBOT_URL": url["robot"],
+                        "BITACORA_URL": url["bitacora"], "ROBOT_URL": robot_visto,
                         "CATALOGO_URL": url["catalogo"]},
+            "agente": {"PUENTE_URL": url.get("puente", "") + "/puente", "PUENTE_INSEGURO": "1",
+                       "ROBOT_LOCAL": url["robot"]},
         }
         if not HAY_GATEWAY:
             extra["monitor"]["GATEWAY_URL"] = url["orquestador"]
@@ -167,6 +177,9 @@ class Pila:
             if nombre == "gateway":
                 orden = ["node", "index.js"]
                 carpeta = RAIZ / "gateway"
+            elif nombre == "agente":
+                orden = [sys.executable, "-u", str(RAIZ / "puente" / "agente.py")]
+                carpeta = RAIZ
             else:
                 orden = [sys.executable, "-u", str(RAIZ / nombre / "app.py")]
                 carpeta = RAIZ
@@ -201,6 +214,19 @@ class Pila:
         with urlopen(solicitud, timeout=5) as respuesta:
             assert respuesta.status == 202
 
+    def manejar(self, izq, der):
+        """Lo que manda la pagina cada 120 ms con el mando PS4."""
+        cuerpo = json.dumps({"izq": izq, "der": der}).encode()
+        solicitud = Request(self.url["orquestador"] + "/api/manual", data=cuerpo, method="POST", headers={
+            "Content-Type": "application/json", "Authorization": "Bearer " + TOKEN, "X-Entrada": "graphql"})
+        try:
+            with urlopen(solicitud, timeout=2) as respuesta:
+                return respuesta.status
+        except URLError as exc:
+            return getattr(exc, "code", None)
+        except OSError:
+            return None
+
     def esperar_marcha(self, limite=15):
         fin = time.monotonic() + limite
         while time.monotonic() < fin:
@@ -230,8 +256,10 @@ VENTANA = 3.0
 
 
 class ApagarServicios(unittest.TestCase):
+    NUBE = False
+
     def _marcha(self):
-        pila = Pila()
+        pila = Pila(self.NUBE)
         self.addCleanup(pila.cerrar)
         pila.esperar_lista()
         pila.iniciar()
@@ -254,6 +282,53 @@ class ApagarServicios(unittest.TestCase):
         self.assertFalse(pila.carro.moviendo(), nombre + " apagado: el carro sigue en marcha")
 
 
+class ApagarEnLaNube(ApagarServicios):
+    """Como en AWS: el robot vive en el Victus y se llega a el solo por el puente."""
+    NUBE = True
+
+
+class MandoPs4(unittest.TestCase):
+    """El mando PS4 maneja el carro; si la pagina deja de mandar o se cae algo, el carro para."""
+
+    def _manejando(self):
+        pila = Pila(nube=True)
+        self.addCleanup(pila.cerrar)
+        pila.esperar_lista()
+        self.seguir = threading.Event()
+        self.seguir.set()
+
+        def pagina():
+            while self.seguir.is_set():
+                pila.manejar(120, 90)
+                time.sleep(0.12)
+        hilo = threading.Thread(target=pagina, daemon=True)
+        hilo.start()
+        self.addCleanup(self.seguir.clear)
+        pila.esperar_marcha()
+        return pila
+
+    def _quieto_desde(self, pila, desde):
+        time.sleep(ESPERA + VENTANA)
+        movimientos = pila.carro.movimientos_desde(desde + ESPERA)
+        self.assertEqual(movimientos, [], "el carro recibio " + str(movimientos))
+        self.assertFalse(pila.carro.moviendo(), "el carro sigue en marcha")
+
+    def test_el_mando_mueve_el_carro(self):
+        pila = self._manejando()
+        time.sleep(2)
+        self.assertTrue(pila.carro.movimientos_desde(time.monotonic() - 1), "el mando no llega al carro")
+
+    def test_soltar_el_mando_para_el_carro(self):
+        pila = self._manejando()
+        self.seguir.clear()
+        self._quieto_desde(pila, time.monotonic())
+
+    def test_mision_rechazada_mientras_se_maneja(self):
+        pila = self._manejando()
+        with self.assertRaises(URLError):
+            pila.iniciar()
+
+
 def _caso(nombre):
     def prueba(self):
         self._apagar_y_comprobar(nombre)
@@ -261,10 +336,24 @@ def _caso(nombre):
     return prueba
 
 
+def _caso_mando(nombre):
+    def prueba(self):
+        pila = self._manejando()
+        apagado = time.monotonic()
+        pila.apagar(nombre)
+        self._quieto_desde(pila, apagado)
+    prueba.__name__ = "test_mando_apagar_" + nombre
+    return prueba
+
+
 for _nombre in ("orquestador", "robot", "monitor", "bitacora", "catalogo", "vla", "llm", "vlm", "gateway"):
     if _nombre == "gateway" and not HAY_GATEWAY:
         continue
     setattr(ApagarServicios, "test_apagar_" + _nombre, _caso(_nombre))
+for _nombre in ("puente", "agente"):
+    setattr(ApagarEnLaNube, "test_apagar_" + _nombre, _caso(_nombre))
+for _nombre in ("orquestador", "puente", "agente", "robot", "monitor"):
+    setattr(MandoPs4, "test_mando_apagar_" + _nombre, _caso_mando(_nombre))
 
 
 if __name__ == "__main__":
