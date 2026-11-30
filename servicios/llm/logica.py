@@ -42,32 +42,54 @@ def extraer_json(texto):
     return datos
 
 
+def _libre(texto):
+    limpio = " ".join(texto.strip().lower().split())
+    if not 2 <= len(limpio) <= 30 or not all(c.isalpha() or c in " -" for c in limpio):
+        raise ValueError("objeto libre")
+    return limpio
+
+
 def normalizar(respuesta, catalogo):
-    lugares = extraer_json(respuesta).get("lugares")
-    if not isinstance(lugares, list) or not lugares or len(lugares) > LIMITE_LUGARES:
+    """Ids del catalogo (o su nombre) y objetos libres que la camara puede buscar. Libre = id 0."""
+    datos = extraer_json(respuesta)
+    objetivos = datos.get("objetivos", datos.get("lugares"))
+    if not isinstance(objetivos, list) or not objetivos or len(objetivos) > LIMITE_LUGARES:
         raise ValueError("lugares")
     permitidos = {lugar["id"]: lugar["nombre"] for lugar in catalogo}
-    salida = []
-    for item in lugares:
-        if isinstance(item, str) and item.isdigit():
+    por_nombre = {nombre.lower(): ident for ident, nombre in permitidos.items()}
+    lugares, nombres = [], []
+    for item in objetivos:
+        if isinstance(item, str) and item.strip().isdigit():
             item = int(item)
-        if not isinstance(item, int) or item not in permitidos:
+        if isinstance(item, int):
+            if item not in permitidos:
+                raise ValueError("lugar")
+            lugares.append(item)
+            nombres.append(permitidos[item])
+            continue
+        if not isinstance(item, str):
             raise ValueError("lugar")
-        salida.append(item)
-    return {"lugares": salida, "nombres": [permitidos[ident] for ident in salida]}
+        nombre = _libre(item)
+        ident = por_nombre.get(nombre, 0)
+        lugares.append(ident)
+        nombres.append(permitidos.get(ident, nombre))
+    return {"lugares": lugares, "nombres": nombres}
 
 
 def mensaje(texto, catalogo):
     return {
         "temperature": 0,
-        "max_tokens": 120,
+        "max_tokens": 160,
         "messages": [
             {"role": "system", "content": (
-                "Eres el servicio de lenguaje del robot. "
-                "Del catalogo elige los lugares que la frase pide, en ese orden. "
-                "Acepta cualquier idioma y cualquier forma de pedirlo. "
-                "Responde solo JSON {\"lugares\":[1,2]} con ids del catalogo. "
-                "Si no corresponde ningun lugar, responde {\"lugares\":[]}."
+                "Eres el cerebro de lenguaje de un robot movil con camara y LiDAR. "
+                "De la frase saca, en orden, los objetos o lugares a los que el robot debe ir. "
+                "Si esta en el catalogo usa su id (numero). Interpreta necesidades: "
+                "'tengo sed' es una bebida del catalogo; 'lavarme los dientes' es el bano. "
+                "Si pide un objeto fisico que no esta en el catalogo, escribe su nombre corto "
+                "en espanol y en singular como texto, por ejemplo \"taza\". "
+                "Acepta cualquier idioma. Responde solo JSON {\"objetivos\":[5,\"taza\"]}. "
+                "Si la frase no pide ir a nada, responde {\"objetivos\":[]}."
             )},
             {"role": "user", "content": json.dumps(
                 {"frase": texto, "catalogo": catalogo}, ensure_ascii=False)},

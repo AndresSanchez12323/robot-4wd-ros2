@@ -1,8 +1,12 @@
-"""Servidor HTTP compartido por los microservicios."""
+"""Servidor y cliente HTTP compartidos por los microservicios."""
 
 import hmac
 import json
+import signal
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 
 def leer_json(handler, limite):
@@ -39,6 +43,49 @@ def token_valido(handler, esperado):
     return hmac.compare_digest(recibido[7:].encode(), esperado.encode())
 
 
+def _decodificar(bruto):
+    if not bruto:
+        return None
+    try:
+        datos = json.loads(bruto.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError):
+        return None
+    return datos if isinstance(datos, dict) else None
+
+
+def pedir(url, cuerpo=None, token="", timeout=2.5, limite=1_000_000, cabeceras=None):
+    """Llama a otro microservicio. Devuelve (codigo, datos); codigo 0 si no contesto."""
+    datos = json.dumps(cuerpo).encode() if cuerpo is not None else None
+    encabezado = {"Accept": "application/json"}
+    if cuerpo is not None:
+        encabezado["Content-Type"] = "application/json"
+    if token:
+        encabezado["Authorization"] = "Bearer " + token
+    if cabeceras:
+        encabezado.update(cabeceras)
+    solicitud = Request(url, data=datos, headers=encabezado, method="POST" if cuerpo is not None else "GET")
+    try:
+        with urlopen(solicitud, timeout=timeout) as respuesta:
+            return respuesta.status, _decodificar(respuesta.read(limite))
+    except HTTPError as exc:
+        try:
+            return exc.code, _decodificar(exc.read(8000))
+        except OSError:
+            return exc.code, None
+    except (OSError, ValueError):
+        return 0, None
+
+
+def al_apagar(accion):
+    """docker stop manda SIGTERM: se ejecuta la accion (p. ej. parar el carro) y se sale."""
+    def manejar(_senal, _marco):
+        try:
+            accion()
+        finally:
+            sys.exit(0)
+    signal.signal(signal.SIGTERM, manejar)
+
+
 def servir(manejador, puerto):
     ThreadingHTTPServer(("0.0.0.0", puerto), manejador).serve_forever()
 
@@ -46,6 +93,9 @@ def servir(manejador, puerto):
 class Base(BaseHTTPRequestHandler):
     def log_message(self, formato, *args):
         return
+
+    def ruta(self):
+        return self.path.split("?", 1)[0]
 
     def rechazar(self, codigo, detalle):
         responder(self, codigo, {"sano": False, "detalle": detalle})

@@ -3,87 +3,355 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mision del robot</title>
+<title>Robot 4WD · Centro de misión</title>
 <style>
-body{font:16px Arial;background:#142b43;color:#fff;margin:24px auto;max-width:820px;padding:0 16px}
-button{font-size:18px;padding:12px 18px;border:0;border-radius:8px;margin-right:8px;cursor:pointer}
-#ir{background:#77dec4}#parar{background:#ff6666}#copiar{background:#d7e4f5;color:#142b43}
-input{font-size:18px;padding:10px;width:100%;box-sizing:border-box}
-pre{white-space:pre-wrap;background:#203c55;padding:14px;border-radius:8px}
+:root{
+  --fondo:#0b1622;--panel:#122233;--panel2:#18304a;--borde:#24425f;--texto:#e8f1fa;--suave:#8fa9c2;
+  --ok:#3ddc97;--mal:#ff5d6c;--aviso:#ffb547;--acento:#4cc9f0;--objetivo:#3ddc97;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button,input{font:inherit}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:12px 18px;background:rgba(11,22,34,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--borde)}
+header h1{font-size:18px;margin:0 auto 0 0;letter-spacing:.2px}
+header h1 small{color:var(--suave);font-weight:400;margin-left:6px}
+.pastilla{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:600;
+  background:var(--panel2);border:1px solid var(--borde)}
+.pastilla i{width:9px;height:9px;border-radius:50%;background:var(--suave);display:inline-block}
+.pastilla.ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)}.pastilla.mal i{background:var(--mal);box-shadow:0 0 8px var(--mal)}
+.pastilla.aviso i{background:var(--aviso)}
+.boton{border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;color:#06121d;background:var(--acento)}
+.boton:disabled{opacity:.45;cursor:not-allowed}
+.boton.ir{background:var(--ok)}.boton.parar{background:var(--mal);color:#fff;padding:10px 22px;letter-spacing:.5px}
+.boton.sec{background:var(--panel2);color:var(--texto);border:1px solid var(--borde)}
+.enlace{background:none;border:0;color:var(--suave);cursor:pointer;text-decoration:underline;font-size:13px}
+main{display:grid;gap:14px;padding:14px;grid-template-columns:repeat(12,1fr);max-width:1500px;margin:0 auto}
+.tarjeta{background:var(--panel);border:1px solid var(--borde);border-radius:14px;padding:14px;min-width:0}
+.tarjeta h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--suave);margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.tarjeta h2 .der{margin-left:auto;text-transform:none;letter-spacing:0}
+.c12{grid-column:span 12}.c7{grid-column:span 7}.c5{grid-column:span 5}.c4{grid-column:span 4}.c8{grid-column:span 8}
+@media (max-width:1100px){.c7,.c5,.c4,.c8{grid-column:span 12}}
+.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.frase{flex:1;min-width:220px;padding:12px 14px;border-radius:10px;border:1px solid var(--borde);background:#0d1c2b;color:var(--texto)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;max-height:74px;overflow:auto}
+.chip{padding:4px 10px;border-radius:999px;border:1px solid var(--borde);background:var(--panel2);color:var(--texto);cursor:pointer;font-size:13px}
+.chip:hover{border-color:var(--acento)}
+.estado{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.dato{background:var(--panel2);border-radius:10px;padding:9px 11px}
+.dato b{display:block;font-size:12px;color:var(--suave);font-weight:500}
+.dato span{font-size:16px;font-weight:650;word-break:break-word}
+.ruta{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.paso{padding:5px 11px;border-radius:8px;background:var(--panel2);border:1px solid var(--borde);font-size:13px}
+.paso.actual{border-color:var(--aviso);color:var(--aviso)}.paso.hecho{border-color:var(--ok);color:var(--ok)}
+.lienzo{position:relative;width:100%;background:#071019;border-radius:10px;overflow:hidden;border:1px solid var(--borde)}
+.lienzo canvas{display:block;width:100%;height:auto}
+.vacio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--suave);text-align:center;padding:20px}
+.leyenda{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--suave);margin-top:8px}
+.leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.servicios{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.serv{display:flex;align-items:center;gap:8px;background:var(--panel2);border-radius:10px;padding:8px 10px;border:1px solid transparent}
+.serv.mal{border-color:var(--mal)}
+.serv i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--ok)}
+.serv.mal i{background:var(--mal)}
+.serv b{font-size:14px}.serv small{display:block;color:var(--suave);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.serv .donde{margin-left:auto;font-size:10.5px;padding:2px 6px;border-radius:6px;background:#0d1c2b;color:var(--suave)}
+.tele{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.tele .dato span.ok{color:var(--ok)}.tele .dato span.mal{color:var(--mal)}
+.log{margin:0;padding:0;list-style:none;max-height:320px;overflow:auto;font-size:13px}
+.log li{display:grid;grid-template-columns:28px 92px 110px 1fr;gap:8px;padding:6px 4px;border-bottom:1px solid var(--borde)}
+.log li span:first-child{color:var(--suave)}
+@media (max-width:640px){.log li{grid-template-columns:24px 1fr}.log li span:nth-child(3){display:none}}
+.mensaje{margin-top:10px;min-height:20px;color:var(--aviso)}
+dialog{border:1px solid var(--borde);border-radius:14px;background:var(--panel);color:var(--texto);padding:20px;max-width:360px;width:90%}
+dialog::backdrop{background:rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
-<h1>Mision del robot</h1>
-<p>Esta pagina solo habla con GraphQL. Si un servicio esta apagado, la consulta falla y el carro no se mueve.</p>
-<input id="frase" placeholder="ve a la gaseosa">
-<p><button id="ir">IR</button><button id="parar">PARAR</button></p>
-<pre id="servicios">Revisando servicios...</pre>
-<pre id="mision">Sin mision.</pre>
-<h2>Decisiones</h2>
-<p>Esta lista se puede copiar y pegar para revisar que detecto el carro y que orden tomo.</p>
-<p><button id="copiar" type="button">Copiar lista</button></p>
-<pre id="bitacora">Sin decisiones todavia.</pre>
+<header>
+  <h1>🤖 Robot 4WD <small>centro de misión</small></h1>
+  <span id="global" class="pastilla"><i></i><span>Revisando…</span></span>
+  <span id="carro" class="pastilla"><i></i><span>Carro</span></span>
+  <button class="enlace" id="cambiarToken" type="button">token</button>
+  <button class="boton parar" id="parar" type="button">■ PARAR</button>
+</header>
+
+<main>
+  <section class="tarjeta c12">
+    <h2>Misión <span class="der" id="estadoMision"></span></h2>
+    <div class="fila">
+      <input id="frase" class="frase" placeholder="Ej.: tengo sed · ve a la mochila y luego al computador · busca una taza" maxlength="500">
+      <button class="boton ir" id="ir" type="button">▶ IR</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="ruta" id="ruta"></div>
+    <div class="estado">
+      <div class="dato"><b>Buscando</b><span id="mLugar">—</span></div>
+      <div class="dato"><b>Acción</b><span id="mAccion">—</span></div>
+      <div class="dato"><b>Rumbo al objetivo</b><span id="mRumbo">—</span></div>
+      <div class="dato"><b>Distancia (LiDAR)</b><span id="mDistancia">—</span></div>
+      <div class="dato"><b>Fuente de la decisión</b><span id="mFuente">—</span></div>
+    </div>
+    <div class="mensaje" id="mensaje"></div>
+  </section>
+
+  <section class="tarjeta c7">
+    <h2>Visión · cámara ESP32-S3 <span class="der fila">
+      <input id="objMirar" class="frase" style="min-width:120px;padding:6px 10px" placeholder="objeto" maxlength="40">
+      <button class="boton sec" id="mirar" type="button">Detectar sin moverse</button></span></h2>
+    <div class="lienzo"><canvas id="camara" width="800" height="600"></canvas><div class="vacio" id="camVacia">Aún no hay foto. Inicia una misión o pulsa «Detectar sin moverse».</div></div>
+    <div class="leyenda" id="camInfo"></div>
+  </section>
+
+  <section class="tarjeta c5">
+    <h2>LiDAR · radar en vivo <span class="der fila">
+      <button class="chip" data-escala="1000" type="button">1 m</button>
+      <button class="chip" data-escala="2000" type="button">2 m</button>
+      <button class="chip" data-escala="4000" type="button">4 m</button></span></h2>
+    <div class="lienzo"><canvas id="radar" width="600" height="600"></canvas></div>
+    <div class="leyenda">
+      <span><i style="background:var(--mal)"></i>muy cerca</span><span><i style="background:var(--aviso)"></i>&lt; 60 cm</span>
+      <span><i style="background:var(--acento)"></i>libre</span><span><i style="background:var(--objetivo)"></i>rumbo al objetivo</span>
+      <span><i style="background:#6b7f95"></i>campo de la cámara</span>
+    </div>
+  </section>
+
+  <section class="tarjeta c8">
+    <h2>Microservicios <span class="der" id="servResumen"></span></h2>
+    <div class="servicios" id="servicios"></div>
+  </section>
+
+  <section class="tarjeta c4">
+    <h2>Telemetría del carro</h2>
+    <div class="tele" id="tele"></div>
+  </section>
+
+  <section class="tarjeta c12">
+    <h2>Decisiones <span class="der"><button class="boton sec" id="copiar" type="button">Copiar lista</button></span></h2>
+    <ul class="log" id="bitacora"><li><span></span><span>Sin decisiones todavía.</span></li></ul>
+  </section>
+</main>
+
+<dialog id="dlgToken">
+  <form method="dialog">
+    <h3 style="margin-top:0">Token del gateway</h3>
+    <p style="color:var(--suave);font-size:14px">El mismo valor de <code>TOKEN</code> en <code>servicios/.env</code>. Se guarda solo en esta pestaña.</p>
+    <input id="tokenEntrada" class="frase" type="password" autocomplete="off" style="width:100%">
+    <p class="fila" style="justify-content:flex-end;margin-bottom:0"><button class="boton" value="ok">Guardar</button></p>
+  </form>
+</dialog>
+
 <script>
+const $ = (id) => document.getElementById(id);
+const AWS = new Set(['llm', 'vlm', 'gpu']);
+const ORDEN = ['gateway','orquestador','monitor','catalogo','bitacora','robot','vla','llm','vlm','gpu'];
 let token = sessionStorage.getItem('token') || '';
-if (!token) { token = prompt('Token del gateway') || ''; sessionStorage.setItem('token', token); }
-async function gql(query, variables, conToken){
-  const headers = {'Content-Type':'application/json'};
-  if (conToken) headers.Authorization = 'Bearer ' + token;
-  const r = await fetch('/graphql', {method:'POST', cache:'no-store', headers, body:JSON.stringify({query, variables})});
+let escala = Number(localStorage.getItem('escala') || 2000);
+let ultimaVista = -1, foto = null, vista = null, tele = null;
+
+function pedirToken(){
+  const d = $('dlgToken'); $('tokenEntrada').value = token; d.showModal();
+  d.onclose = () => { token = $('tokenEntrada').value.trim(); sessionStorage.setItem('token', token); refrescarTodo(); };
+}
+$('cambiarToken').onclick = pedirToken;
+if (!token) pedirToken();
+
+async function gql(query, variables){
+  const r = await fetch('/graphql', {method:'POST', cache:'no-store',
+    headers:{'Content-Type':'application/json', Authorization:'Bearer ' + token},
+    body: JSON.stringify({query, variables})});
   const d = await r.json();
   if (d.errors && d.errors.length) throw new Error(d.errors.map(e => e.message).join('; '));
   return d.data;
 }
+function pastilla(el, clase, texto){ el.className = 'pastilla ' + clase; el.querySelector('span').textContent = texto; }
+function aviso(texto){ $('mensaje').textContent = texto || ''; }
+
+/* ---------- salud ---------- */
 async function salud(){
   try{
-    const d = await gql('query { salud { listo servicios { nombre sano } } }');
-    const lineas = d.salud.servicios.map(s => s.nombre + ': ' + (s.sano ? 'LISTO' : 'APAGADO'));
-    document.getElementById('servicios').textContent = (d.salud.listo ? 'Todos los servicios listos' : 'Mision bloqueada') + '\n' + lineas.join('\n');
+    const {salud} = await gql('query{ salud{ listo servicios{ nombre sano detalle } } }');
+    const pos = (n) => { const i = ORDEN.indexOf(n); return i < 0 ? 99 : i; };
+    const lista = [...salud.servicios].sort((a,b) => pos(a.nombre) - pos(b.nombre));
+    $('servicios').innerHTML = lista.map(s => `<div class="serv ${s.sano?'':'mal'}"><i></i><div><b>${s.nombre}</b><small>${esc(s.detalle)}</small></div><span class="donde">${AWS.has(s.nombre)?'AWS':'Victus'}</span></div>`).join('');
+    const caidos = lista.filter(s => !s.sano).map(s => s.nombre);
+    $('servResumen').textContent = caidos.length ? 'Apagados: ' + caidos.join(', ') : lista.length + ' en línea';
+    pastilla($('global'), salud.listo ? 'ok' : 'mal', salud.listo ? 'Todo listo' : 'Misión bloqueada');
+    $('ir').disabled = !salud.listo;
   }catch(e){
-    document.getElementById('servicios').textContent = 'GraphQL no respondio';
+    pastilla($('global'), 'mal', /token/.test(e.message) ? 'Token inválido' : 'Gateway sin respuesta');
+    $('ir').disabled = true;
   }
 }
-function textoBitacora(pasos){
-  if(!pasos || !pasos.length) return 'Sin decisiones todavia.';
-  return pasos.map((p, i) => (i + 1) + '. ' + (p.estado || '-') + ' | ' + (p.lugar || '-') + ' | ' + (p.accion || '-') + ' | ' + (p.detalle || '-')).join('\n');
-}
+
+/* ---------- misión ---------- */
 async function mision(){
   try{
-    const d = await gql('query { mision { estado detalle nombres lugar accion bitacora { estado detalle lugar accion } } }');
-    const m = d.mision;
-    document.getElementById('mision').textContent =
-      'Estado: ' + m.estado + '\n' + m.detalle +
-      '\nLugares: ' + (m.nombres || []).join(', ') +
-      '\nAhora: ' + (m.lugar || '-') + ' | accion: ' + (m.accion || '-');
-    document.getElementById('bitacora').textContent = textoBitacora(m.bitacora);
+    const {mision:m} = await gql('query{ mision{ estado detalle nombres lugar accion bitacora{ estado detalle lugar accion } } }');
+    $('estadoMision').innerHTML = `<span class="pastilla ${m.estado==='en_marcha'?'aviso':m.estado==='completa'?'ok':m.estado==='detenida'||m.estado==='rechazada'?'mal':''}"><i></i><span>${esc(m.estado)} · ${esc(m.detalle)}</span></span>`;
+    $('mLugar').textContent = m.lugar || '—';
+    $('mAccion').textContent = m.accion || '—';
+    const actual = m.nombres.indexOf(m.lugar);
+    $('ruta').innerHTML = m.nombres.map((n,i) => `<span class="paso ${m.estado==='completa'||i<actual?'hecho':i===actual?'actual':''}">${i+1}. ${esc(n)}</span>`).join('');
+    const pasos = m.bitacora;
+    $('bitacora').innerHTML = pasos.length ? pasos.map((p,i) => `<li><span>${i+1}</span><span>${esc(p.estado)}</span><span>${esc(p.lugar||'-')} · ${esc(p.accion||'-')}</span><span>${esc(p.detalle)}</span></li>`).reverse().join('') : '<li><span></span><span>Sin decisiones todavía.</span></li>';
+    window.__pasos = pasos;
   }catch(e){}
 }
-document.getElementById('ir').onclick = async () => {
-  const texto = document.getElementById('frase').value.trim();
-  if(!texto) return;
+
+/* ---------- percepción (cámara + cajas) ---------- */
+const CAMPOS = 'numero objetivo objetos{ etiqueta x1 y1 x2 y2 objetivo } rumbo distancia fuente accion motivo radio celdas{ angulo distancia }';
+async function percepcion(){
   try{
-    await gql('mutation ($texto:String!){ iniciar(texto:$texto){ estado detalle } }', {texto}, true);
-  }catch(e){
-    document.getElementById('mision').textContent = e.message;
+    const {percepcion:p} = await gql(`query{ percepcion{ ${CAMPOS} } }`);
+    if (p.numero && p.numero !== ultimaVista){
+      const {percepcion:c} = await gql(`query{ percepcion(conImagen:true){ ${CAMPOS} imagen } }`);
+      ultimaVista = c.numero; mostrarVista(c);
+    }
+  }catch(e){}
+}
+function mostrarVista(p){
+  vista = p;
+  $('mRumbo').textContent = p.rumbo == null ? '—' : (Math.abs(p.rumbo).toFixed(0) + '° ' + (p.rumbo > 0 ? 'izquierda' : p.rumbo < 0 ? 'derecha' : 'al frente'));
+  $('mDistancia').textContent = p.distancia ? (p.distancia/10).toFixed(0) + ' cm' : '—';
+  $('mFuente').textContent = p.fuente || '—';
+  if (!p.imagen){ dibujarCamara(); return; }
+  const img = new Image();
+  img.onload = () => { foto = img; dibujarCamara(); };
+  img.src = 'data:image/jpeg;base64,' + p.imagen;
+}
+function color(etiqueta, objetivo){
+  if (objetivo) return '#3ddc97';
+  const paleta = ['#4cc9f0','#ff5d6c','#ffb547','#b388ff','#ff8fab','#5ad1ff','#f9f871','#7bdff2'];
+  let h = 0; for (const c of etiqueta) h = (h*31 + c.charCodeAt(0)) >>> 0;
+  return paleta[h % paleta.length];
+}
+function dibujarCamara(){
+  const cv = $('camara'), g = cv.getContext('2d');
+  if (!foto){ return; }
+  $('camVacia').style.display = 'none';
+  cv.width = foto.naturalWidth || 800; cv.height = foto.naturalHeight || 600;
+  g.drawImage(foto, 0, 0, cv.width, cv.height);
+  const sx = cv.width/1000, sy = cv.height/1000, grosor = Math.max(2, cv.width/260);
+  g.font = `bold ${Math.round(cv.width/38)}px system-ui,Arial`;
+  for (const o of (vista.objetos||[]).slice().sort((a,b) => a.objetivo - b.objetivo)){
+    const c = color(o.etiqueta, o.objetivo), x = o.x1*sx, y = o.y1*sy, w = (o.x2-o.x1)*sx, h = (o.y2-o.y1)*sy;
+    g.lineWidth = o.objetivo ? grosor*1.8 : grosor; g.strokeStyle = c; g.strokeRect(x, y, w, h);
+    const texto = (o.objetivo ? '★ ' : '') + o.etiqueta;
+    const tw = g.measureText(texto).width + 10, th = cv.width/30;
+    g.fillStyle = c; g.fillRect(x, Math.max(0, y - th), tw, th);
+    g.fillStyle = '#06121d'; g.fillText(texto, x + 5, Math.max(th - 6, y - 6));
   }
-};
-document.getElementById('parar').onclick = async () => {
-  try{ await gql('mutation { parar { estado detalle } }', {}, true); }catch(e){
-    document.getElementById('mision').textContent = e.message;
-  }
-};
-document.getElementById('copiar').onclick = async () => {
-  const texto = document.getElementById('bitacora').textContent;
+  // mira central y bandas de "al frente"
+  g.strokeStyle = 'rgba(255,255,255,.25)'; g.setLineDash([8,8]); g.lineWidth = 1.5;
+  [380, 620].forEach(v => { g.beginPath(); g.moveTo(v*sx, 0); g.lineTo(v*sx, cv.height); g.stroke(); });
+  g.setLineDash([]);
+  const objetivo = (vista.objetos||[]).find(o => o.objetivo);
+  $('camInfo').innerHTML = `<span>Objetivo: <b>${esc(vista.objetivo||'—')}</b></span>` +
+    `<span>${objetivo ? '<b style="color:var(--ok)">detectado</b>' : 'no visible'}</span>` +
+    `<span>${(vista.objetos||[]).length} objetos</span><span>Decisión: <b>${esc(vista.accion||'—')}</b> · ${esc(vista.motivo||'')}</span>`;
+}
+
+/* ---------- telemetría + radar ---------- */
+async function telemetria(){
   try{
-    await navigator.clipboard.writeText(texto);
-    document.getElementById('copiar').textContent = 'Lista copiada';
-  }catch(e){
-    document.getElementById('copiar').textContent = 'Selecciona la lista y copiala';
+    const {telemetria:t} = await gql('query{ telemetria{ conectado listo permisoMision version activa moviendo ultimaParada orden enlace imu lidar camara configurada distanciaMinima fps cerca frenteLibre radio celdas{ angulo distancia } } }');
+    tele = t;
+    pastilla($('carro'), !t.conectado ? 'mal' : t.moviendo ? 'aviso' : t.listo ? 'ok' : 'mal',
+      !t.conectado ? 'Carro sin enlace' : t.moviendo ? 'Carro en marcha' : t.listo ? 'Carro listo' : 'Carro no listo');
+    const si = (v) => `<span class="${v?'ok':'mal'}">${v?'sí':'no'}</span>`;
+    $('tele').innerHTML = [
+      ['Versión', esc(t.version)], ['UART DevKit', si(t.enlace)], ['IMU', si(t.imu)], ['LiDAR', si(t.lidar)],
+      ['Cámara', si(t.camara)], ['Geometría', si(t.configurada)], ['Permiso misión', si(t.permisoMision)],
+      ['En marcha', si(t.moviendo)], ['Frente libre', si(t.frenteLibre)], ['Mínimo', t.distanciaMinima ? (t.distanciaMinima/10).toFixed(0)+' cm' : '—'],
+      ['Cámara fps', t.fps.toFixed(1)], ['Última parada', esc(t.ultimaParada)],
+    ].map(([k,v]) => `<div class="dato"><b>${k}</b><span>${v}</span></div>`).join('');
+  }catch(e){ tele = null; pastilla($('carro'), 'mal', 'Sin telemetría'); }
+  dibujarRadar();
+}
+function dibujarRadar(){
+  const cv = $('radar'), g = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W/2, cy = H*0.62;
+  const px = (H*0.58) / escala;
+  g.clearRect(0,0,W,H); g.fillStyle = '#071019'; g.fillRect(0,0,W,H);
+  const punto = (ang, d) => { const r = ang*Math.PI/180; return [cx - Math.sin(r)*d*px, cy - Math.cos(r)*d*px]; };
+  // anillos
+  g.strokeStyle = '#1d3550'; g.fillStyle = '#5f7c98'; g.font = '13px system-ui'; g.lineWidth = 1;
+  const paso = escala <= 1000 ? 250 : escala <= 2000 ? 500 : 1000;
+  for (let d = paso; d <= escala*1.4; d += paso){ g.beginPath(); g.arc(cx, cy, d*px, 0, Math.PI*2); g.stroke(); g.fillText((d/1000)+' m', cx + 4, cy - d*px - 3); }
+  // campo de la cámara
+  const campo = 30;
+  g.fillStyle = 'rgba(107,127,149,.13)'; g.beginPath(); g.moveTo(cx, cy);
+  g.arc(cx, cy, escala*1.5*px, -Math.PI/2 - campo*Math.PI/180, -Math.PI/2 + campo*Math.PI/180); g.closePath(); g.fill();
+  const radio = (tele && tele.radio) || 150;
+  // ecos
+  const celdas = (tele && tele.celdas) || [];
+  for (const c of celdas){
+    if (!c.distancia) continue;
+    const col = c.distancia < radio + 80 ? '#ff5d6c' : c.distancia < 600 ? '#ffb547' : '#4cc9f0';
+    const a0 = (c.angulo - 5)*Math.PI/180, a1 = (c.angulo + 5)*Math.PI/180, r = Math.min(c.distancia, escala*1.5)*px;
+    g.fillStyle = col + '33'; g.beginPath(); g.moveTo(cx, cy);
+    g.arc(cx, cy, r, -Math.PI/2 - a1, -Math.PI/2 - a0); g.closePath(); g.fill();
+    g.strokeStyle = col; g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, r, -Math.PI/2 - a1, -Math.PI/2 - a0); g.stroke();
   }
+  // carro
+  g.fillStyle = '#18304a'; g.strokeStyle = '#8fa9c2'; g.lineWidth = 2;
+  g.beginPath(); g.arc(cx, cy, Math.max(radio*px, 8), 0, Math.PI*2); g.fill(); g.stroke();
+  g.fillStyle = '#e8f1fa'; g.beginPath(); g.moveTo(cx, cy - Math.max(radio*px, 8) - 10); g.lineTo(cx - 7, cy - Math.max(radio*px, 8) + 2); g.lineTo(cx + 7, cy - Math.max(radio*px, 8) + 2); g.fill();
+  // rumbo al objetivo
+  if (vista && vista.rumbo != null){
+    const d = vista.distancia || escala*1.2;
+    const [x, y] = punto(vista.rumbo, d);
+    g.strokeStyle = '#3ddc97'; g.lineWidth = 3; g.setLineDash([10,6]);
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#3ddc97'; g.beginPath(); g.arc(x, y, 9, 0, Math.PI*2); g.fill();
+    g.font = 'bold 15px system-ui'; g.fillText((vista.objetivo || 'objetivo') + (vista.distancia ? ' · ' + (vista.distancia/10).toFixed(0) + ' cm' : ''), x + 12, y + 5);
+  }
+  if (!tele || !tele.conectado){ g.fillStyle = '#8fa9c2'; g.font = '16px system-ui'; g.fillText('Sin datos del LiDAR', 14, 26); }
+}
+document.querySelectorAll('[data-escala]').forEach(b => b.onclick = () => { escala = Number(b.dataset.escala); localStorage.setItem('escala', escala); dibujarRadar(); });
+
+/* ---------- catálogo ---------- */
+async function catalogo(){
+  try{
+    const {catalogo} = await gql('query{ catalogo{ id nombre } }');
+    $('chips').innerHTML = catalogo.map(l => `<button class="chip" type="button" data-n="${esc(l.nombre)}">${esc(l.nombre)}</button>`).join('');
+    $('chips').querySelectorAll('.chip').forEach(c => c.onclick = () => { $('frase').value = 've a ' + c.dataset.n; $('objMirar').value = c.dataset.n; });
+  }catch(e){}
+}
+
+/* ---------- acciones ---------- */
+$('ir').onclick = async () => {
+  const texto = $('frase').value.trim(); if (!texto) return;
+  aviso('Enviando misión…');
+  try{ await gql('mutation($t:String!){ iniciar(texto:$t){ estado } }', {t:texto}); aviso(''); }
+  catch(e){ aviso(e.message); }
 };
-setInterval(salud, 1000);
-setInterval(mision, 700);
-salud(); mision();
+$('frase').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('ir').click(); });
+$('parar').onclick = async () => {
+  try{ await gql('mutation{ parar{ estado } }'); aviso('STOP enviado al orquestador y al carro.'); }catch(e){ aviso(e.message); }
+};
+$('mirar').onclick = async () => {
+  const objeto = $('objMirar').value.trim(); if (!objeto) { aviso('Escribe qué objeto buscar.'); return; }
+  $('mirar').disabled = true; aviso('Tomando foto y detectando ' + objeto + '…');
+  try{ const {mirar} = await gql(`mutation($o:String!){ mirar(objeto:$o){ ${CAMPOS} imagen } }`, {o:objeto}); ultimaVista = mirar.numero; mostrarVista(mirar); aviso(''); }
+  catch(e){ aviso(e.message); }
+  finally{ $('mirar').disabled = false; }
+};
+$('copiar').onclick = async () => {
+  const pasos = window.__pasos || [];
+  const texto = pasos.map((p,i) => `${i+1}. ${p.estado} | ${p.lugar||'-'} | ${p.accion||'-'} | ${p.detalle}`).join('\n');
+  try{ await navigator.clipboard.writeText(texto || 'Sin decisiones'); $('copiar').textContent = 'Copiada'; setTimeout(() => $('copiar').textContent = 'Copiar lista', 1500); }
+  catch(e){ aviso('No pude copiar; selecciona la lista.'); }
+};
+function esc(t){ return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function refrescarTodo(){ salud(); mision(); telemetria(); percepcion(); catalogo(); }
+setInterval(salud, 1500);
+setInterval(mision, 800);
+setInterval(telemetria, 600);
+setInterval(percepcion, 1000);
+if (token) refrescarTodo();
+dibujarRadar();
 </script>
 </body>
 </html>

@@ -13,8 +13,9 @@ const TOKEN = process.env.TOKEN || "";
 const pagina = fs.readFileSync(path.join(__dirname, "pagina.html"));
 
 async function main() {
-  if (!TOKEN || !process.env.ORQUESTADOR_URL || !process.env.LLM_URL || !process.env.ROBOT_URL) {
-    throw new Error("Faltan TOKEN, ORQUESTADOR_URL, LLM_URL o ROBOT_URL");
+  const faltan = ["ORQUESTADOR_URL", "MONITOR_URL", "BITACORA_URL", "ROBOT_URL"].filter((nombre) => !process.env[nombre]);
+  if (!TOKEN || faltan.length) {
+    throw new Error("Faltan TOKEN o " + faltan.join(", "));
   }
   const server = new ApolloServer({
     typeDefs,
@@ -27,6 +28,10 @@ async function main() {
   app.get("/", (_req, res) => {
     res.set("Cache-Control", "no-store");
     res.type("html").send(pagina);
+  });
+  app.get("/salud", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ servicio: "gateway", sano: true, detalle: "GraphQL listo" });
   });
   app.use("/graphql", express.json({ limit: "32kb" }), expressMiddleware(server, {
     context: async ({ req }) => ({ authorization: req.headers.authorization || "" }),

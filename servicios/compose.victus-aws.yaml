@@ -1,12 +1,12 @@
+# LLM, VLM y GPU corren en la EC2 de AWS. Se llega a ellos por el tunel de Systems Manager
+# (puerto 18080 del Victus). Arrancar solo los servicios del Victus:
+#   docker compose -f compose.yaml -f compose.victus-aws.yaml up -d --build gateway
 services:
   orquestador:
     environment:
       LLM_URL: http://host.docker.internal:18080/llm
       VLM_URL: http://host.docker.internal:18080/vlm
-      GPU_URL: http://host.docker.internal:18080/gpu
-    depends_on: !override
-      - vla
-  gateway:
+  monitor:
     environment:
       LLM_URL: http://host.docker.internal:18080/llm
       VLM_URL: http://host.docker.internal:18080/vlm

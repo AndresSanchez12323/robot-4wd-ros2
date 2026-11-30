@@ -1,4 +1,4 @@
-"""Servicio VLA. Solo decide la siguiente accion; no habla con los motores."""
+"""Servicio VLA. Fusiona camara, LiDAR y memoria en una sola accion; no habla con los motores."""
 
 import os
 import sys
@@ -10,25 +10,27 @@ from vla.logica import decidir
 
 TOKEN = os.environ.get("TOKEN", "")
 PUERTO = int(os.environ.get("PUERTO", "8080"))
+CAMPO = float(os.environ.get("CAMARA_CAMPO_GRADOS", "60"))
 
 
 class VLA(Base):
     def do_GET(self):
-        if self.path.split("?", 1)[0] != "/salud":
+        if self.ruta() != "/salud":
             self.rechazar(404, "ruta")
             return
-        responder(self, 200, {"servicio": "vla", "sano": True, "detalle": "listo"})
+        responder(self, 200, {"servicio": "vla", "sano": True, "detalle": "camara+lidar, %g grados" % CAMPO})
 
     def do_POST(self):
-        if self.path.split("?", 1)[0] != "/decidir":
+        if self.ruta() != "/decidir":
             self.rechazar(404, "ruta")
             return
         if not token_valido(self, TOKEN):
             self.rechazar(401, "token")
             return
         try:
-            datos = leer_json(self, 16_000)
-            decision = decidir(datos.get("destino"), datos.get("vision"), datos.get("lidar"))
+            datos = leer_json(self, 32_000)
+            decision = decidir(datos.get("destino"), datos.get("vision"), datos.get("lidar"),
+                               datos.get("memoria"), CAMPO)
         except ValueError as exc:
             self.rechazar(400, str(exc))
             return

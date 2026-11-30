@@ -20,10 +20,17 @@ variable "provision_gpu" {
   default     = false
   description = "Habilitar después de la aprobación de cuota y configuración del token."
 }
+variable "zona_gpu" {
+  type        = string
+  default     = "us-east-1a"
+  description = "Zona con capacidad g6.xlarge. Si AWS responde InsufficientInstanceCapacity, probar us-east-1c, d o f."
+}
 locals {
-  name     = "easo-robot-modelos"
-  repo     = "AndresSanchez12323/robot-4wd-ros2"
-  instance = "arn:aws:ec2:us-east-1:473309510385:instance/*"
+  name = "easo-robot-modelos"
+  repo = "AndresSanchez12323/robot-4wd-ros2"
+  # gh api repos/AndresSanchez12323/robot-4wd-ros2/actions/oidc/customization/sub
+  repo_inmutable = "AndresSanchez12323@162742440/robot-4wd-ros2@1470829647"
+  instance       = "arn:aws:ec2:us-east-1:473309510385:instance/*"
 }
 data "aws_vpc" "default" {
   default = true
@@ -32,7 +39,7 @@ data "aws_subnet" "gpu" {
   vpc_id = data.aws_vpc.default.id
   filter {
     name   = "availability-zone"
-    values = ["us-east-1b"]
+    values = [var.zona_gpu]
   }
   filter {
     name   = "default-for-az"
@@ -167,7 +174,11 @@ resource "aws_iam_role" "github" {
       Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
       Condition = { StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-        "token.actions.githubusercontent.com:sub" = "repo:${local.repo}:ref:refs/heads/main"
+        # El repositorio usa sujetos inmutables (usuario@id/repo@id); se acepta tambien el formato clasico.
+        "token.actions.githubusercontent.com:sub" = [
+          "repo:${local.repo}:ref:refs/heads/main",
+          "repo:${local.repo_inmutable}:ref:refs/heads/main",
+        ]
       } }
     }]
   })

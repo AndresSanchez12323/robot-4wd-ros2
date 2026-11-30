@@ -1,19 +1,11 @@
-"""Pide al modelo de vision si el objeto buscado se ve, y de que lado."""
+"""Detecta los objetos de la foto con cajas (bbox_2d de Qwen3-VL, escala 0-1000) y marca el pedido."""
 
 import base64
 import json
 from urllib.request import Request, urlopen
 
 LADOS = ("frente", "izquierda", "derecha", "indeterminada")
-CAMPOS = ("objeto", "lado", "visible")
-LADO_ALIAS = {
-    "frente": "frente", "adelante": "frente", "centro": "frente", "center": "frente",
-    "front": "frente", "enfrente": "frente",
-    "izquierda": "izquierda", "izq": "izquierda", "left": "izquierda",
-    "derecha": "derecha", "der": "derecha", "right": "derecha",
-    "indeterminada": "indeterminada", "indeterminado": "indeterminada",
-    "ninguno": "indeterminada", "desconocido": "indeterminada",
-}
+MAX_OBJETOS = 12
 
 
 def jpeg_valido(codificado):
@@ -26,38 +18,81 @@ def jpeg_valido(codificado):
     return datos.startswith(b"\xff\xd8") and datos.endswith(b"\xff\xd9") and len(datos) <= 1_200_000
 
 
-def _lado(valor):
-    if not isinstance(valor, str):
-        raise ValueError("vision")
-    lado = LADO_ALIAS.get(valor.strip().lower())
-    if not lado:
-        raise ValueError("vision")
-    return lado
-
-
-def _visible(valor):
+def _si(valor):
     if isinstance(valor, bool):
         return valor
     if valor in (0, 1):
         return bool(valor)
-    if isinstance(valor, str) and valor.strip().lower() in ("true", "si", "sí", "yes", "1", "verdadero"):
-        return True
-    if isinstance(valor, str) and valor.strip().lower() in ("false", "no", "0", "falso"):
-        return False
-    raise ValueError("vision")
+    return isinstance(valor, str) and valor.strip().lower() in ("true", "si", "sí", "yes", "1", "verdadero")
+
+
+def _caja(valor):
+    if not isinstance(valor, (list, tuple)) or len(valor) != 4:
+        return None
+    try:
+        x1, y1, x2, y2 = (int(round(float(v))) for v in valor)
+    except (TypeError, ValueError):
+        return None
+    x1, x2 = sorted((max(0, min(1000, x1)), max(0, min(1000, x2))))
+    y1, y2 = sorted((max(0, min(1000, y1)), max(0, min(1000, y2))))
+    if x2 - x1 < 5 or y2 - y1 < 5:
+        return None
+    return [x1, y1, x2, y2]
+
+
+def lado_de(caja):
+    if not caja:
+        return "indeterminada"
+    centro = (caja[0] + caja[2]) / 2
+    if centro < 380:
+        return "izquierda"
+    if centro > 620:
+        return "derecha"
+    return "frente"
+
+
+def _area(caja):
+    return (caja[2] - caja[0]) * (caja[3] - caja[1])
+
+
+def _json_de(texto):
+    limpio = texto.strip()
+    if limpio.startswith("```"):
+        limpio = limpio.strip("`")
+        limpio = limpio[4:] if limpio.lower().startswith("json") else limpio
+    inicio = min([i for i in (limpio.find("{"), limpio.find("[")) if i >= 0], default=-1)
+    if inicio < 0:
+        raise ValueError("sin json")
+    fin = max(limpio.rfind("}"), limpio.rfind("]"))
+    return json.loads(limpio[inicio:fin + 1])
 
 
 def extraer(texto):
-    limpio = texto.strip()
-    inicio, fin = limpio.find("{"), limpio.rfind("}")
-    if inicio < 0 or fin < inicio:
-        raise ValueError("sin objeto")
-    datos = json.loads(limpio[inicio:fin + 1])
-    if not isinstance(datos, dict) or any(campo not in datos for campo in CAMPOS):
-        raise ValueError("campos")
-    if not isinstance(datos["objeto"], str) or not datos["objeto"].strip():
-        raise ValueError("objeto")
-    return {"objeto": datos["objeto"].strip(), "lado": _lado(datos["lado"]), "visible": _visible(datos["visible"])}
+    """Acepta {"objetos":[{etiqueta,bbox_2d,es_objetivo}]} o directamente la lista."""
+    datos = _json_de(texto)
+    lista = datos.get("objetos") if isinstance(datos, dict) else datos
+    if not isinstance(lista, list):
+        raise ValueError("objetos")
+    objetos = []
+    for item in lista[:MAX_OBJETOS * 2]:
+        if not isinstance(item, dict):
+            continue
+        caja = _caja(item.get("bbox_2d", item.get("caja")))
+        etiqueta = item.get("etiqueta", item.get("label"))
+        if not caja or not isinstance(etiqueta, str) or not etiqueta.strip():
+            continue
+        objetos.append({"etiqueta": etiqueta.strip()[:40], "caja": caja, "objetivo": _si(item.get("es_objetivo"))})
+        if len(objetos) >= MAX_OBJETOS:
+            break
+    pedidos = [obj for obj in objetos if obj["objetivo"]]
+    elegido = max(pedidos, key=lambda obj: _area(obj["caja"])) if pedidos else None
+    for obj in objetos:
+        obj["objetivo"] = obj is elegido
+    if elegido:
+        return {"visible": True, "objeto": elegido["etiqueta"], "caja": elegido["caja"],
+                "lado": lado_de(elegido["caja"]), "objetos": objetos}
+    principal = max(objetos, key=lambda obj: _area(obj["caja"]))["etiqueta"] if objetos else "nada"
+    return {"visible": False, "objeto": principal, "caja": None, "lado": "indeterminada", "objetos": objetos}
 
 
 def mensaje(objeto, imagen, pistas=None):
@@ -67,23 +102,20 @@ def mensaje(objeto, imagen, pistas=None):
     alias = ", ".join(nombres[:8])
     return {
         "temperature": 0,
-        "max_tokens": 160,
+        "max_tokens": 700,
         "messages": [
             {"role": "system", "content": (
-                "Miras una foto de la camara del robot. "
-                "visible es true solo si el objeto pedido se ve de verdad. "
-                "Si ves otra cosa, visible es false y objeto es el nombre de lo que ves. "
-                "Un objeto cerca no cuenta si no es el pedido. "
-                "lado es frente, izquierda, derecha o indeterminada. "
-                "Responde solo JSON."
+                "Eres la vision de un robot movil con una camara al frente. "
+                "Detecta los objetos fisicos de la foto y da la caja de cada uno en bbox_2d "
+                "[x1,y1,x2,y2] con coordenadas relativas de 0 a 1000. "
+                "Marca es_objetivo true solo en el objeto pedido, si de verdad se ve; "
+                "un objeto parecido o cercano que no es el pedido va con es_objetivo false. "
+                "Usa etiquetas cortas en espanol. Como maximo 12 objetos. "
+                "Responde solo JSON: {\"objetos\":[{\"etiqueta\":\"...\",\"bbox_2d\":[x1,y1,x2,y2],\"es_objetivo\":false}]}"
             )},
             {"role": "user", "content": [
-                {"type": "text", "text": (
-                    "El objeto pedido es: " + alias + ". "
-                    "Si no es ese objeto responde "
-                    "{\"objeto\":\"otro\",\"lado\":\"frente\",\"visible\":false}."
-                )},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + imagen}},
+                {"type": "text", "text": "Objeto pedido: " + alias + ". Detecta los objetos y marca el pedido."},
             ]},
         ],
     }

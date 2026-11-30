@@ -2,7 +2,7 @@
 
 Cuenta de trading bot **473309510385**, perfil local **bot-trending**, región **us-east-1**. Terraform valida el ID de cuenta antes de operar. La instancia se llama **easo-robot-modelos**. El archivo de estado local debe conservarse en el equipo administrador.
 
-La EC2 ejecuta los servicios LLM, VLM y GPU. Los dos primeros comparten Qwen3-VL-30B-A3B-Instruct Q4_K_M con su proyector Q8_0. Tiene 4096 tokens de contexto, una sesión simultánea y las capas en la GPU. Gateway, VLA, orquestador, ESP32 y LiDAR siguen en el Victus y el robot. El túnel de Systems Manager transporta las solicitudes a los modelos.
+La EC2 ejecuta los servicios LLM, VLM y GPU. Los dos primeros comparten Qwen3-VL-30B-A3B-Instruct Q4_K_M con su proyector Q8_0. Tiene 4096 tokens de contexto, una sesión simultánea y las capas en la GPU. Gateway, orquestador, monitor, catálogo, bitácora, robot y VLA siguen en el Victus; el ESP32 y el LiDAR, en el carro. El túnel de Systems Manager transporta las solicitudes a los modelos.
 
 ## Infraestructura
 
@@ -44,7 +44,7 @@ aws ssm start-session --target i-ID --document-name easo-robot-modelos-tunnel --
 Mantén esa ventana abierta. Desde `servicios` verifica los tres endpoints `http://127.0.0.1:18080/llm/salud`, `http://127.0.0.1:18080/vlm/salud` y `http://127.0.0.1:18080/gpu/salud`. Con el token correspondiente en `.env`, arranca la aplicación local:
 
 ```powershell
-docker compose -f compose.yaml -f compose.victus-aws.yaml up -d --build vla orquestador gateway
+docker compose -f compose.yaml -f compose.victus-aws.yaml up -d --build gateway
 ```
 
 La misión continúa en http://localhost:4000/. Comprueba que los servicios estén listos antes de enviar órdenes. Para volver al modo local, levanta el Compose habitual con los perfiles `modelos` y `llm-local`.

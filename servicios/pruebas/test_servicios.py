@@ -1,15 +1,20 @@
 """Pruebas de los servicios. No hablan con el carro ni arrancan motores."""
 
-import json
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import time
+
+from bitacora.logica import Registro, anotar
+from catalogo.logica import cargar, nombre_visto, pistas_de, valido
 from comun.servicio import token_valido
 from llm.logica import catalogo_valido, normalizar
-from orquestador.logica import anotar, evaluar, llegada, nombre_visto, resumen_lidar, robot_util, seguir_busqueda
+from monitor.logica import revisar
+from orquestador.logica import Vigia, llegada, seguir_busqueda
+from robot.logica import Permiso, en_marcha, resumen_lidar, robot_util
 from vla.logica import decidir
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido
 
@@ -40,10 +45,18 @@ class Lenguaje(unittest.TestCase):
             normalizar('{"lugares":[]}', CATALOGO)
         self.assertFalse(catalogo_valido([{"id": 1, "nombre": "", "pistas": []}]))
 
+    def test_objetos_libres_fuera_del_catalogo(self):
+        salida = normalizar('{"objetivos":[2, "Taza", "gaseosa"]}', CATALOGO)
+        self.assertEqual(salida["lugares"], [2, 0, 1])
+        self.assertEqual(salida["nombres"], ["celular", "taza", "gaseosa"])
+        with self.assertRaises(ValueError):
+            normalizar('{"objetivos":["rm -rf /"]}', CATALOGO)
+
     def test_el_archivo_conserva_los_lugares_y_agrega_objetos(self):
-        archivo = Path(__file__).resolve().parents[1] / "orquestador" / "catalogo.json"
-        catalogo = json.loads(archivo.read_text(encoding="utf-8"))
+        catalogo = cargar()
+        self.assertTrue(valido(catalogo))
         self.assertTrue(catalogo_valido(catalogo))
+        self.assertIn("soda", pistas_de("gaseosa", catalogo))
         nombres = {lugar["id"]: lugar["nombre"] for lugar in catalogo}
         self.assertEqual(nombres[1], "cocina")
         self.assertEqual(nombres[2], "baño")
@@ -59,20 +72,58 @@ class Lenguaje(unittest.TestCase):
         self.assertEqual(nombres[28], "reloj")
 
 
+def _lidar(celdas=None, radio=150):
+    """36 celdas de 10 grados, todas a 3 m salvo las indicadas {angulo: distancia}."""
+    base = {a: 3000 for a in range(-175, 180, 10)}
+    base.update(celdas or {})
+    return {"falla": False, "cerca": False, "frente_libre": True, "radio": radio,
+            "celdas": [[float(a), d] for a, d in sorted(base.items())]}
+
+
+def _vista(caja):
+    return {"visible": caja is not None, "objeto": "gaseosa", "caja": caja}
+
+
 class Accion(unittest.TestCase):
-    def test_se_acerca_gira_o_busca(self):
-        self.assertEqual(decidir("gaseosa", {"visible": True, "objeto": "gaseosa", "lado": "frente"},
-                                 {"cerca": True, "frente_libre": False})["accion"], "parar")
-        self.assertEqual(decidir("gaseosa", {"visible": True, "objeto": "gaseosa", "lado": "frente"},
-                                 {"cerca": False, "frente_libre": False})["accion"], "avanzar")
-        self.assertEqual(decidir("celular", {"visible": True, "objeto": "celular", "lado": "izquierda"},
-                                 {"cerca": False, "frente_libre": True})["accion"], "girar_izquierda")
-        self.assertEqual(decidir("bolsa", {"visible": False, "objeto": "ninguno", "lado": "indeterminada"},
-                                 {"cerca": False, "frente_libre": True})["accion"], "explorar")
-        self.assertEqual(decidir("gaseosa", {"visible": True, "objeto": "silla", "lado": "frente"},
-                                 {"cerca": True})["accion"], "explorar")
-        self.assertEqual(decidir("gafas", {"visible": True, "objeto": "gafas", "lado": "indeterminada"},
-                                 {"cerca": True})["accion"], "explorar")
+    def test_la_caja_da_el_rumbo_y_el_lidar_la_distancia(self):
+        # Caja centrada: rumbo 0, el LiDAR ve algo a 900 mm en el frente -> avanza.
+        decision = decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 900, -5: 950}))
+        self.assertEqual(decision["accion"], "avanzar")
+        self.assertEqual(decision["distancia"], 900)
+        self.assertEqual(decision["fuente"], "camara+lidar")
+        self.assertEqual(decision["memoria"]["pasos"], 0)
+        # A 250 mm (radio 150 + 140 = 290): llego.
+        self.assertEqual(decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 250}))["accion"], "parar")
+        # Caja a la izquierda de la foto: rumbo positivo -> gira a la izquierda, con tiempo proporcional.
+        izquierda = decidir("gaseosa", _vista([50, 400, 150, 600]), _lidar())
+        self.assertEqual(izquierda["accion"], "girar_izquierda")
+        self.assertAlmostEqual(izquierda["rumbo"], 24.0)
+        self.assertTrue(0.15 <= izquierda["segundos"] <= 0.6)
+        self.assertEqual(decidir("gaseosa", _vista([850, 400, 950, 600]), _lidar())["accion"], "girar_derecha")
+        # Sin objetivo y sin memoria: explora.
+        self.assertEqual(decidir("bolsa", _vista(None), _lidar())["accion"], "explorar")
+        # LiDAR caido: para.
+        self.assertEqual(decidir("bolsa", _vista(None), {"falla": True})["accion"], "parar")
+
+    def test_el_lidar_sigue_al_objeto_cuando_la_camara_lo_pierde(self):
+        memoria = {"rumbo": 2.0, "distancia": 700, "pasos": 0}
+        sigue = decidir("gaseosa", _vista(None), _lidar({5: 600}), memoria)
+        self.assertEqual(sigue["accion"], "avanzar")
+        self.assertEqual(sigue["fuente"], "lidar+memoria")
+        llego = decidir("gaseosa", _vista(None), _lidar({5: 260}), sigue["memoria"])
+        self.assertEqual(llego["accion"], "parar")
+        # Si el LiDAR ya no siente nada en ese rumbo, no inventa: explora.
+        self.assertEqual(decidir("gaseosa", _vista(None), _lidar(), memoria)["accion"], "explorar")
+        # La memoria caduca.
+        self.assertEqual(decidir("gaseosa", _vista(None), _lidar({5: 600}),
+                                 {"rumbo": 2.0, "distancia": 700, "pasos": 3})["accion"], "explorar")
+        # Memoria con rumbo lateral: vuelve a girar hacia alli.
+        self.assertEqual(decidir("gaseosa", _vista(None), _lidar(),
+                                 {"rumbo": -40.0, "distancia": 0, "pasos": 1})["accion"], "girar_derecha")
+
+    def test_objeto_bajo_que_el_lidar_no_ve(self):
+        cerca = decidir("pelota", _vista([380, 600, 640, 990]), _lidar())
+        self.assertEqual(cerca["accion"], "parar")
         self.assertEqual(llegada("avanzar", {"activa": False, "ultimaParada": "Parado al lado del objetivo"},
                                  "Ninguna", 1, False), "seguir")
         self.assertEqual(llegada("avanzar", {"activa": False, "ultimaParada": "Parado al lado del objetivo"},
@@ -100,14 +151,26 @@ class Accion(unittest.TestCase):
 
 
 class Vision(unittest.TestCase):
-    def test_respuesta_estricta_y_gpu_obligatoria(self):
-        visto = extraer('{"objeto":"gaseosa","lado":"frente","visible":true}')
+    def test_cajas_y_objetivo(self):
+        texto = ('```json\n{"objetos":[{"etiqueta":"silla","bbox_2d":[0,100,300,900],"es_objetivo":false},'
+                 '{"etiqueta":"gaseosa","bbox_2d":[700,400,800,700],"es_objetivo":true},'
+                 '{"etiqueta":"mala","bbox_2d":[1,2,3]}]}\n```')
+        visto = extraer(texto)
         self.assertTrue(visto["visible"])
-        confirmada = extraer('{"objeto":"botella","lado":"centro","visible":"si"}')
-        self.assertTrue(confirmada["visible"])
-        self.assertEqual(confirmada["lado"], "frente")
+        self.assertEqual(visto["objeto"], "gaseosa")
+        self.assertEqual(visto["caja"], [700, 400, 800, 700])
+        self.assertEqual(visto["lado"], "derecha")
+        self.assertEqual(len(visto["objetos"]), 2)
+        nada = extraer('[{"etiqueta":"mesa","bbox_2d":[100,100,900,900],"es_objetivo":"no"}]')
+        self.assertFalse(nada["visible"])
+        self.assertEqual(nada["objeto"], "mesa")
+        self.assertIsNone(nada["caja"])
         with self.assertRaises(ValueError):
-            extraer('{"objeto":"gaseosa","lado":"arriba","visible":true}')
+            extraer("no hay json")
+        self.assertEqual(extraer('{"objetos":[{"etiqueta":"x","bbox_2d":[1200,-5,900,40],"es_objetivo":true}]}')["caja"],
+                         [900, 0, 1000, 40])
+
+    def test_gpu_obligatoria(self):
         self.assertFalse(jpeg_valido("no-es-una-foto"))
         sano, _estado = gpu_exigida_lista(False, "")
         self.assertTrue(sano)
@@ -117,13 +180,6 @@ class Vision(unittest.TestCase):
 
 
 class Mision(unittest.TestCase):
-    def test_sin_un_servicio_no_esta_lista(self):
-        completos = {nombre: {"sano": True} for nombre in ("llm", "vlm", "vla", "gpu", "robot")}
-        self.assertTrue(evaluar(completos)["listo"])
-        completos["vlm"] = None
-        revision = evaluar(completos)
-        self.assertFalse(revision["listo"])
-        self.assertEqual(revision["faltan"], ["vlm"])
 
     def test_lidar_cerca_y_pared(self):
         mapa = [2000] * 72
@@ -137,6 +193,8 @@ class Mision(unittest.TestCase):
         mapa[0] = mapa[1] = 200
         cerca = resumen_lidar({"mapa": mapa, "frente": 0, "radio": 150, "horario": 1, "lidar": 1})
         self.assertTrue(cerca["cerca"])
+        self.assertEqual(len(cerca["celdas"]), 36)
+        self.assertEqual(cerca["radio"], 150)
 
     def test_llegada_no_reutiliza_la_parada_anterior(self):
         estado = {"activa": 0, "ultimaParada": "Parado al lado del objetivo"}
@@ -149,6 +207,71 @@ class Mision(unittest.TestCase):
     def test_robot_sin_geometria_no_cuenta_como_listo(self):
         self.assertFalse(robot_util({"version": "1.6", "enlace": 1, "imu": 1, "lidar": 1, "configurada": 0, "permiso": 0}))
         self.assertTrue(robot_util({"version": "1.6", "enlace": 1, "imu": 1, "lidar": 1, "configurada": 1, "permiso": 1}))
+
+
+class Monitor(unittest.TestCase):
+    def test_sin_un_servicio_no_esta_lista(self):
+        destinos = [(nombre, "http://" + nombre) for nombre in ("llm", "vlm", "vla", "gpu", "robot")]
+        def consultar(url):
+            return (503, {"sano": False}) if "vlm" in url else (200, {"sano": True})
+        revision = revisar(destinos, consultar)
+        self.assertFalse(revision["listo"])
+        self.assertEqual(revision["faltan"], ["vlm"])
+        self.assertFalse(revisar([("vla", "http://vla")], lambda _url: (0, None))["listo"])
+        self.assertTrue(revisar([("vla", "http://vla")], lambda _url: (200, {"sano": True}))["listo"])
+
+    def test_revisa_en_paralelo(self):
+        destinos = [(str(i), "http://s" + str(i)) for i in range(6)]
+        def lento(_url):
+            time.sleep(0.3)
+            return 200, {"sano": True}
+        inicio = time.monotonic()
+        self.assertTrue(revisar(destinos, lento)["listo"])
+        self.assertLess(time.monotonic() - inicio, 1.0, "seis chequeos de 0,3 s deben tardar ~0,3 s, no 1,8 s")
+
+
+class Seguridad(unittest.TestCase):
+    def test_el_permiso_vence_y_avisa_una_vez(self):
+        ahora = [100.0]
+        permiso = Permiso(1.5, reloj=lambda: ahora[0])
+        self.assertFalse(permiso.vigente())
+        self.assertFalse(permiso.recien_vencido())
+        permiso.renovar()
+        self.assertTrue(permiso.vigente())
+        ahora[0] += 1.0
+        self.assertFalse(permiso.recien_vencido())
+        ahora[0] += 1.0
+        self.assertFalse(permiso.vigente())
+        self.assertTrue(permiso.recien_vencido())
+        self.assertFalse(permiso.recien_vencido())
+        permiso.renovar()
+        permiso.soltar()
+        self.assertFalse(permiso.vigente())
+        self.assertTrue(en_marcha({"activa": 1}))
+        self.assertFalse(en_marcha({"activa": 0, "moviendo": 0}))
+
+    def test_el_vigia_para_con_dos_revisiones_malas(self):
+        vigia = Vigia()
+        self.assertIsNone(vigia.anotar({"listo": True}))
+        self.assertIsNone(vigia.anotar({"listo": False, "faltan": ["llm"]}))
+        self.assertIsNone(vigia.anotar({"listo": True}))
+        self.assertIsNone(vigia.anotar({"listo": False, "faltan": ["llm"]}))
+        self.assertEqual(vigia.anotar({"listo": False, "faltan": ["llm"]}), ["llm"])
+        otro = Vigia()
+        otro.anotar(None)
+        self.assertEqual(otro.anotar(None), ["monitor"])
+
+    def test_la_bitacora_separa_estado_y_rechaza_campos_ajenos(self):
+        registro = Registro()
+        registro.publicar({"estado": "en_marcha", "detalle": "Buscando", "otro": 1})
+        datos = registro.leer()
+        self.assertEqual(datos["estado"], "en_marcha")
+        self.assertNotIn("otro", datos)
+        self.assertEqual(len(datos["bitacora"]), 1)
+        with self.assertRaises(ValueError):
+            registro.publicar({"otro": 1})
+        registro.reiniciar()
+        self.assertEqual(registro.leer()["estado"], "quieto")
 
 
 if __name__ == "__main__":

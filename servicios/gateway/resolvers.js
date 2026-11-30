@@ -1,4 +1,7 @@
-/** El gateway no decide la mision: consulta a cada servicio y, si todos responden, pide el recorrido. */
+/**
+ * El gateway no decide nada: la salud la da el monitor, la mision la lee de la bitacora
+ * y las ordenes van al orquestador. PARAR va tambien directo al servicio robot.
+ */
 
 const crypto = require("crypto");
 
@@ -31,14 +34,74 @@ const typeDefs = `#graphql
     bitacora: [Paso!]!
   }
 
+  type Caja {
+    etiqueta: String!
+    x1: Int!
+    y1: Int!
+    x2: Int!
+    y2: Int!
+    objetivo: Boolean!
+  }
+
+  type Celda {
+    angulo: Float!
+    distancia: Int!
+  }
+
+  "Lo ultimo que vio la camara y sintio el LiDAR, y la decision tomada."
+  type Percepcion {
+    numero: Int!
+    objetivo: String!
+    imagen: String
+    objetos: [Caja!]!
+    rumbo: Float
+    distancia: Int!
+    fuente: String!
+    accion: String!
+    motivo: String!
+    radio: Int!
+    celdas: [Celda!]!
+  }
+
+  type Telemetria {
+    conectado: Boolean!
+    listo: Boolean!
+    permisoMision: Boolean!
+    version: String!
+    activa: Boolean!
+    moviendo: Boolean!
+    ultimaParada: String!
+    orden: String!
+    enlace: Boolean!
+    imu: Boolean!
+    lidar: Boolean!
+    camara: Boolean!
+    configurada: Boolean!
+    distanciaMinima: Int!
+    fps: Float!
+    cerca: Boolean!
+    frenteLibre: Boolean!
+    radio: Int!
+    celdas: [Celda!]!
+  }
+
+  type Lugar {
+    id: Int!
+    nombre: String!
+  }
+
   type Query {
     salud: Salud!
     mision: Mision!
+    percepcion(conImagen: Boolean = false): Percepcion!
+    telemetria: Telemetria!
+    catalogo: [Lugar!]!
   }
 
   type Mutation {
     iniciar(texto: String!): Mision!
     parar: Mision!
+    mirar(objeto: String!): Percepcion!
   }
 `;
 
@@ -84,14 +147,80 @@ function comoMision(datos) {
   };
 }
 
-function robotListo(estado) {
-  return !!(estado
-    && estado.version === "1.6"
-    && estado.enlace === 1
-    && estado.imu === 1
-    && estado.lidar === 1
-    && estado.configurada === 1
-    && estado.permiso === 1);
+function comoSalud(datos) {
+  if (!datos || !Array.isArray(datos.servicios)) {
+    return { listo: false, servicios: [{ nombre: "monitor", sano: false, detalle: "apagado" }] };
+  }
+  const servicios = datos.servicios
+    .filter((item) => item && typeof item === "object")
+    .map((item) => ({
+      nombre: String(item.nombre || "?"),
+      sano: item.sano === true,
+      detalle: String(item.detalle || (item.sano ? "listo" : "apagado")),
+    }));
+  return { listo: datos.listo === true && servicios.every((item) => item.sano), servicios };
+}
+
+function numero(valor, defecto) {
+  return typeof valor === "number" && Number.isFinite(valor) ? valor : defecto;
+}
+
+function comoCeldas(lista) {
+  return (Array.isArray(lista) ? lista : [])
+    .filter((c) => Array.isArray(c) && c.length === 2)
+    .map(([angulo, distancia]) => ({ angulo: numero(angulo, 0), distancia: Math.round(numero(distancia, 0)) }));
+}
+
+function comoPercepcion(datos) {
+  const d = datos && typeof datos === "object" ? datos : {};
+  const objetos = (Array.isArray(d.objetos) ? d.objetos : [])
+    .filter((o) => o && Array.isArray(o.caja) && o.caja.length === 4)
+    .map((o) => ({
+      etiqueta: String(o.etiqueta || "?"),
+      x1: Math.round(numero(o.caja[0], 0)), y1: Math.round(numero(o.caja[1], 0)),
+      x2: Math.round(numero(o.caja[2], 0)), y2: Math.round(numero(o.caja[3], 0)),
+      objetivo: o.objetivo === true,
+    }));
+  return {
+    numero: Math.round(numero(d.numero, 0)),
+    objetivo: String(d.objetivo || ""),
+    imagen: typeof d.imagen === "string" ? d.imagen : null,
+    objetos,
+    rumbo: typeof d.rumbo === "number" ? d.rumbo : null,
+    distancia: Math.round(numero(d.distancia, 0)),
+    fuente: String(d.fuente || ""),
+    accion: String(d.accion || ""),
+    motivo: String(d.motivo || ""),
+    radio: Math.round(numero(d.radio, 150)),
+    celdas: comoCeldas(d.celdas),
+  };
+}
+
+function comoTelemetria(datos) {
+  const d = datos && typeof datos === "object" ? datos : {};
+  const e = d.estado && typeof d.estado === "object" ? d.estado : {};
+  const l = d.lidar && typeof d.lidar === "object" ? d.lidar : {};
+  return {
+    conectado: d.conectado === true,
+    listo: d.listo === true,
+    permisoMision: d.permiso_mision === true,
+    version: String(e.version || "-"),
+    activa: !!e.activa,
+    moviendo: !!e.moviendo,
+    ultimaParada: String(e.ultimaParada || "-"),
+    orden: String(e.orden || "-"),
+    enlace: e.enlace === 1,
+    imu: e.imu === 1,
+    lidar: e.lidar === 1,
+    camara: e.camara === 1,
+    configurada: e.configurada === 1,
+    distanciaMinima: Math.round(numero(e.minimo, 0)),
+    fps: numero(e.fps, 0),
+    cerca: l.cerca === true,
+    frenteLibre: l.frente_libre === true,
+    radio: Math.round(numero(l.radio, numero(e.radio, 150))),
+    celdas: comoCeldas(l.celdas),
+  };
 }
 
 async function obtenerJson(url, opciones, fetcher) {
@@ -115,61 +244,54 @@ async function obtenerJson(url, opciones, fetcher) {
 
 function crearResolvers(env, fetcher) {
   const token = env.TOKEN || "";
-  const exigirGpu = env.EXIGIR_GPU !== "0";
   const destino = {
-    llm: (env.LLM_URL || "").replace(/\/$/, ""),
-    vlm: (env.VLM_URL || "").replace(/\/$/, ""),
-    vla: (env.VLA_URL || "").replace(/\/$/, ""),
-    gpu: (env.GPU_URL || "").replace(/\/$/, ""),
-    robot: (env.ROBOT_URL || "").replace(/\/$/, ""),
+    monitor: (env.MONITOR_URL || "").replace(/\/$/, ""),
+    bitacora: (env.BITACORA_URL || "").replace(/\/$/, ""),
     orquestador: (env.ORQUESTADOR_URL || "").replace(/\/$/, ""),
+    robot: (env.ROBOT_URL || "").replace(/\/$/, ""),
+    catalogo: (env.CATALOGO_URL || "").replace(/\/$/, ""),
   };
-  const cabeceraInterna = { "X-Entrada": "graphql", Authorization: "Bearer " + token };
-
-  async function leerServicio(nombre, url) {
-    if (!url) return { nombre, sano: false, detalle: "apagado" };
-    const respuesta = await obtenerJson(url + "/salud", { timeout: 2500 }, fetcher);
-    const sano = !!(respuesta.ok && respuesta.datos && respuesta.datos.sano);
-    return { nombre, sano, detalle: sano ? String(respuesta.datos.detalle || "listo") : "apagado" };
-  }
-
-  async function leerRobot() {
-    let respuesta = await obtenerJson(destino.robot + "/estado", { timeout: 2500 }, fetcher);
-    if (respuesta.datos && !respuesta.datos.operador) {
-      await new Promise((resolver) => setTimeout(resolver, 400));
-      respuesta = await obtenerJson(destino.robot + "/estado", { timeout: 2500 }, fetcher);
-    }
-    const sano = robotListo(respuesta.datos);
-    return { nombre: "robot", sano, detalle: sano ? "carro listo" : "carro sin permiso o sin enlace" };
-  }
+  const conToken = { Authorization: "Bearer " + token };
+  const haciaOrquestador = { "X-Entrada": "graphql", ...conToken };
 
   async function consultarSalud() {
-    const pedidos = [
-      leerServicio("llm", destino.llm),
-      leerServicio("vlm", destino.vlm),
-      leerServicio("vla", destino.vla),
-      leerRobot(),
-    ];
-    if (exigirGpu) pedidos.push(leerServicio("gpu", destino.gpu));
-    const servicios = await Promise.all(pedidos);
-    return { listo: servicios.every((servicio) => servicio.sano), servicios };
+    const respuesta = await obtenerJson(destino.monitor + "/salud", { timeout: 4000 }, fetcher);
+    return comoSalud(respuesta.datos);
   }
 
   async function leerMision() {
-    const respuesta = await obtenerJson(destino.orquestador + "/api/mision", {
-      headers: cabeceraInterna,
-      timeout: 2500,
-    }, fetcher);
+    const respuesta = await obtenerJson(destino.bitacora + "/mision", { headers: conToken, timeout: 2500 }, fetcher);
     if (!respuesta.ok || !respuesta.datos) {
-      return comoMision({ estado: "detenida", detalle: "No pude leer la mision" });
+      return comoMision({ estado: "detenida", detalle: "No pude leer la bitacora" });
     }
     return comoMision(respuesta.datos);
+  }
+
+  async function leerPercepcion(conImagen) {
+    const ruta = destino.bitacora + "/percepcion" + (conImagen ? "?imagen=1" : "");
+    const respuesta = await obtenerJson(ruta, { headers: conToken, timeout: 4000 }, fetcher);
+    return comoPercepcion(respuesta.ok ? respuesta.datos : null);
   }
 
   return {
     Query: {
       salud: () => consultarSalud(),
       mision: () => leerMision(),
+      percepcion: (_padre, args, contexto) => {
+        exigirToken(contexto.authorization, token);
+        return leerPercepcion(!!args.conImagen);
+      },
+      telemetria: async (_padre, _args, contexto) => {
+        exigirToken(contexto.authorization, token);
+        const respuesta = await obtenerJson(destino.robot + "/telemetria", { headers: conToken, timeout: 2500 }, fetcher);
+        return comoTelemetria(respuesta.ok ? respuesta.datos : null);
+      },
+      catalogo: async () => {
+        if (!destino.catalogo) return [];
+        const respuesta = await obtenerJson(destino.catalogo + "/catalogo", { headers: conToken, timeout: 2500 }, fetcher);
+        const lista = respuesta.ok && respuesta.datos && Array.isArray(respuesta.datos.catalogo) ? respuesta.datos.catalogo : [];
+        return lista.filter((l) => l && Number.isInteger(l.id)).map((l) => ({ id: l.id, nombre: String(l.nombre || "") }));
+      },
     },
     Mutation: {
       iniciar: async (_padre, args, contexto) => {
@@ -185,7 +307,7 @@ function crearResolvers(env, fetcher) {
         }
         const respuesta = await obtenerJson(destino.orquestador + "/api/mision", {
           method: "POST",
-          headers: { ...cabeceraInterna, "Content-Type": "application/json" },
+          headers: { ...haciaOrquestador, "Content-Type": "application/json" },
           body: JSON.stringify({ texto }),
           timeout: 4000,
         }, fetcher);
@@ -195,17 +317,38 @@ function crearResolvers(env, fetcher) {
         }
         return leerMision();
       },
+      mirar: async (_padre, args, contexto) => {
+        exigirToken(contexto.authorization, token);
+        const objeto = typeof args.objeto === "string" ? args.objeto.trim() : "";
+        if (!objeto || objeto.length > 40) throw new Error("objeto");
+        const respuesta = await obtenerJson(destino.orquestador + "/api/mirar", {
+          method: "POST",
+          headers: { ...haciaOrquestador, "Content-Type": "application/json" },
+          body: JSON.stringify({ objeto }),
+          timeout: 95000,
+        }, fetcher);
+        if (!respuesta.ok) {
+          throw new Error(respuesta.datos && respuesta.datos.detalle ? respuesta.datos.detalle : "no pude mirar");
+        }
+        return leerPercepcion(true);
+      },
       parar: async (_padre, _args, contexto) => {
         exigirToken(contexto.authorization, token);
-        await obtenerJson(destino.orquestador + "/api/parar", {
-          method: "POST",
-          headers: cabeceraInterna,
-          timeout: 2500,
-        }, fetcher);
+        await Promise.all([
+          obtenerJson(destino.orquestador + "/api/parar", {
+            method: "POST", headers: haciaOrquestador, timeout: 2500,
+          }, fetcher),
+          obtenerJson(destino.robot + "/orden", {
+            method: "POST",
+            headers: { ...conToken, "Content-Type": "application/json" },
+            body: JSON.stringify({ accion: "parar" }),
+            timeout: 2500,
+          }, fetcher),
+        ]);
         return leerMision();
       },
     },
   };
 }
 
-module.exports = { typeDefs, crearResolvers, tokenValido, bearer, robotListo, comoMision };
+module.exports = { typeDefs, crearResolvers, tokenValido, bearer, comoMision, comoSalud, comoPercepcion, comoTelemetria };

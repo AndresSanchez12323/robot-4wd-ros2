@@ -6,21 +6,60 @@ La prueba se hace en el Victus de Edwin, porque ahí Docker puede ver la NVIDIA.
 
 ## Qué hay
 
-| Servicio | Programa | Se apaga y entonces |
-|---|---|---|
-| LLM | contenedor en la nube | la frase no se convierte en lugares y el carro no arranca |
-| VLM | `vlm` en el Victus | no hay reconocimiento de la cámara |
-| GPU | `gpu` en el Victus | el VLM deja de responder, aunque el modelo siga encendido |
-| VLA | `vla` en el Victus | no sale la siguiente acción y el carro se detiene |
-| Robot | las dos placas | la frase puede interpretarse, pero no hay movimiento |
-| Orquestador | red interna, sin puerto publicado | recorre los servicios cuando el gateway se lo pide |
-| Gateway | Apollo, `http://localhost:4000/graphql` | única puerta. Si se apaga, la página no puede pedir la misión |
+Cada microservicio hace una sola cosa. Ninguno guarda lo que es de otro.
 
-El catálogo está en `orquestador/catalogo.json`. Los lugares de clase siguen primero: cocina 1, baño 2, garaje 3 y salida 4. «Me quiero lavar los dientes» tiene que salir como baño. «Ve a la cocina, al baño y al garaje» tiene que salir `1 2 3`.
+| Servicio | Dónde | Qué hace | Si se apaga |
+|---|---|---|---|
+| `gateway` | Victus, puerto 4000 | Única puerta: GraphQL y la página | La página queda sin respuesta y el monitor lo marca: el carro para |
+| `orquestador` | Victus | La saga: frase → lugares → mirar → decidir → mover | El servicio robot deja de recibir permiso y para el carro en 1,5 s |
+| `monitor` | Victus | Revisa la salud de todos **en paralelo** | El orquestador no puede confirmar la salud y para el carro |
+| `catalogo` | Victus | Lugares, pistas y reconocimiento de nombres | No hay lugares que pedir: el carro para |
+| `bitacora` | Victus | Estado de la misión y lista de decisiones | No hay marcha sin registro: el carro para |
+| `robot` | Victus | Único que habla con el ESP32-S3 (estado, foto, órdenes) | Nadie consulta `/estado` y el firmware corta en 1,2 s |
+| `vla` | Victus | Une la caja de la cámara con el LiDAR y elige la acción | No sale la siguiente acción: el carro para |
+| `llm` | AWS (o nube) | Convierte la frase en lugares u objetos libres («tengo sed» → gaseosa o botella) | El carro no arranca; si ya iba, para |
+| `vlm` | AWS (o Victus) | Detecta todos los objetos de la foto con su caja y marca el pedido | El carro para |
+| `gpu` | AWS (o Victus) | Confirma que la NVIDIA está en uso | El VLM sale en rojo y el carro para |
+| Robot | las dos placas | Firmware 1.6 | No hay movimiento |
+
+Tres protecciones hacen que el carro no se mueva si falta cualquiera:
+
+1. **Vigilante.** Durante la misión, el orquestador pregunta al monitor cada segundo. Con dos revisiones malas seguidas para el carro y anota en la bitácora qué servicio se apagó.
+2. **Permiso de hombre muerto.** El servicio robot solo acepta órdenes de movimiento mientras el orquestador renueve el permiso, cada 0,4 s. Si deja de renovarlo, el permiso vence a los 1,5 s y el robot manda parar. Si el carro se mueve sin permiso, también lo para.
+3. **Firmware.** Si el servicio robot se apaga, nadie consulta `/estado` y el S3 corta los motores en 1,2 s.
+
+PARAR en la página va a la vez al orquestador y al servicio robot, así que funciona aunque el orquestador esté caído. Mientras corre el servicio robot, la página propia del carro (`192.168.4.1`) no debe usarse para ARRANCAR: el robot lo detendría por no tener permiso.
+
+El catálogo está en `catalogo/catalogo.json` y lo sirve el servicio `catalogo`. Los lugares de clase siguen primero: cocina 1, baño 2, garaje 3 y salida 4. «Me quiero lavar los dientes» tiene que salir como baño. «Ve a la cocina, al baño y al garaje» tiene que salir `1 2 3`.
 
 Para ensayar sin armar una cocina se agregaron objetos, con números nuevos: gaseosa 5, celular 6, bolsa 7, gafas 8, botella 9, libro 10, llaves 11, zapato 12, silla 13, mesa 14, pelota 15 y mochila 16. «Quiero la gaseosa» sale como 5. «Ve a la gaseosa, al celular y a la bolsa» sale `5 6 7`. «Ve al bolso» también sale como bolsa, 7.
 
 En un salón de universidad se pueden pedir, además: cuaderno 17, lápiz 18, esfero 19, borrador 20, marcador 21, cartuchera 22, computador 23, audífonos 24, cargador 25, carnet 26, regla 27 y reloj 28. «Ve al cuaderno» sale como 17. «Ve al reloj» sale como 28. «Ve a la mochila y al computador» sale `16 23`.
+
+## Cómo encuentra el objeto
+
+En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaza al modelo de 2B, que no cabe bien en la RTX 3050. El mismo modelo atiende al LLM y al VLM.
+
+1. **LLM.** Entiende la frase. Si el objeto no está en el catálogo, igual lo acepta como nombre libre («ve al peluche»).
+2. **VLM (detección).** Pide al modelo todas las cajas `bbox_2d` de la foto, en escala 0-1000, y cuál es la del objeto pedido. La página las dibuja con su nombre; la del objetivo sale en verde con ★.
+3. **VLA (fusión cámara + LiDAR).**
+   - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.
+   - El LiDAR da la distancia real: el eco más cercano dentro del ancho de la caja.
+   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 290 mm (radio 150 + 140).
+   - Si la cámara pierde el objeto porque está muy cerca o salió del cuadro, sigue el último rumbo con el LiDAR hasta 3 pasos, mientras siga habiendo algo a la distancia esperada.
+   - Un objeto bajo que el LiDAR no alcanza cuenta como llegada cuando su caja es grande y toca el borde de abajo de la foto.
+
+**Calibrar el campo de visión.** En `.env`, `CAMARA_CAMPO_GRADOS` vale 60 por defecto. Para comprobarlo, se pone un objeto en el borde izquierdo de la foto (botón «Detectar sin moverse»). En el radar, la línea del objetivo tiene que caer sobre el eco del LiDAR. Si cae más adentro, el valor es mayor que 60; si cae más afuera, es menor.
+
+## La página
+
+`http://localhost:4000/` reúne todo en una sola pantalla, que también se adapta al celular:
+
+- **Misión:** la frase, el botón IR, los lugares del catálogo y los pasos de la ruta.
+- **Visión:** la última foto con las cajas detectadas, y el botón «Detectar sin moverse» (mutación `mirar`), que prueba el modelo sin mover el carro.
+- **Radar LiDAR:** los ecos a 1, 2 y 4 m, el cono de la cámara y la línea del rumbo del objetivo.
+- **Telemetría** del carro, la **salud de cada microservicio** (marcado AWS o Victus) y la lista de decisiones.
+- **PARAR** está siempre a la vista.
 
 ## Antes de arrancar los contenedores
 
@@ -58,7 +97,14 @@ docker compose --profile modelos up -d --build
 
 Abrir `http://localhost:4000/`. La página pide el token una vez y solo habla con `/graphql`. También se puede abrir `http://localhost:4000/graphql` y lanzar la consulta `iniciar`. Los servicios tienen que decir LISTO. Recién ahí se escribe la frase y se pulsa IR.
 
-`docker compose stop gateway` deja la página sin respuesta. `docker compose stop gpu` deja el VLM en rojo y `iniciar` no mueve el carro. `docker compose stop vla` detiene una marcha que ya iba. `docker compose stop vlm` hace lo mismo. Parar el contenedor del LLM en la nube impide empezar.
+Para la demostración, con una misión en marcha, apagar cualquier servicio detiene el carro en pocos segundos:
+
+```powershell
+docker compose stop vla          # o gateway, orquestador, monitor, catalogo, bitacora, robot, vlm, gpu
+docker compose start vla         # vuelve; hay que pedir la misión otra vez
+```
+
+La bitácora de la página dice cuál se apagó, por ejemplo «Se apago: vla». Parar el LLM de la nube impide empezar y también detiene una marcha que ya iba.
 
 Si todavía no hay servidor, el mismo LLM puede correr en el Victus solo para ensayar, con `LLM_URL=http://llm:8080` y:
 
@@ -74,7 +120,10 @@ Estas pruebas de PC no mueven el carro:
 
 ```bash
 python3 pruebas/test_servicios.py
+python3 pruebas/test_apagar.py      # levanta todos los servicios y apaga cada uno en plena marcha
 node --test gateway/resolvers.test.js
 ```
+
+`test_apagar.py` arranca los mismos `app.py` e `index.js` de los contenedores, con un carro y un modelo simulados. Necesita `npm ci` en `gateway/` para incluir el gateway. Comprueba que, con todo encendido, el carro sigue buscando, y que al apagar cada uno de los nueve servicios no vuelve a recibir órdenes de movimiento.
 
 El carro, con los motores sin alimentación, se comprueba en `navegacion_autonoma` con `python3 pruebas/verificar.py`. Después hace falta la prueba en el piso, con PARAR a mano: una frase hacia una gaseosa, la secuencia cocina-baño-garaje y apagar cada servicio.

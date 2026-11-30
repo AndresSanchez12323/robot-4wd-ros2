@@ -18,9 +18,9 @@ services:
       - --n-gpu-layers
       - "99"
       - --ctx-size
-      - "4096"
+      - "8192"
       - --parallel
-      - "1"
+      - "2"
       - --ubatch-size
       - "256"
       - --image-max-tokens
