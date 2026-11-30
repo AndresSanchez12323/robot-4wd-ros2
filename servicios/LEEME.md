@@ -84,7 +84,14 @@ El Victus no abre ningún puerto. El **agente** pregunta todo el tiempo a AWS «
 
 Usuarios del panel en AWS: `usuarios_panel` en `infra/aws/trading.auto.tfvars` (no se sube) y `terraform apply`. El siguiente despliegue ya los usa.
 
-La página solo está en línea mientras la EC2 con GPU esté encendida (unos 0,80 USD por hora).
+La página solo está en línea mientras la máquina con GPU esté encendida (entre 0,80 y 1,90 USD por hora según el tipo). La crea un **grupo de Auto Scaling** de una sola máquina: si AWS no tiene capacidad de un tipo de GPU o en una zona, prueba con `g6.xlarge`, luego `g5.xlarge` y luego `g6e.xlarge`, en cualquier zona de us-east-1. Cada máquina nueva toma sola la IP fija y despliega el último `main`, así que la dirección no cambia.
+
+```powershell
+# Encender (tarda unos 15 minutos en quedar en línea: instala, descarga el modelo y despliega solo)
+aws autoscaling set-desired-capacity --auto-scaling-group-name easo-robot-modelos --desired-capacity 1 --profile bot-trending --region us-east-1
+# Apagar (se borra la máquina y su disco: no cobra nada más que la IP fija)
+aws autoscaling set-desired-capacity --auto-scaling-group-name easo-robot-modelos --desired-capacity 0 --profile bot-trending --region us-east-1
+```
 
 **En el Victus**, con `TOKEN` (el mismo de AWS), `PUENTE_URL=https://54-242-66-75.sslip.io/puente` y `ROBOT_URL=http://192.168.4.1` en `.env`, conectado al WiFi del carro y con internet:
 

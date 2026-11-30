@@ -22,7 +22,6 @@ Crea `trading.auto.tfvars` con `provision_gpu = true` en el equipo administrador
 terraform plan -out gpu.tfplan
 terraform apply gpu.tfplan
 gh variable set ROBOT_AWS_ROLE --body "$(terraform output -raw github_role)"
-gh variable set ROBOT_AWS_INSTANCE_ID --body "$(terraform output -raw instance_id)"
 ```
 
 Espera que la instancia aparezca en Systems Manager y ejecuta el workflow **Desplegar modelos en AWS** desde `main`. La primera ejecución descarga aproximadamente 19 GB de pesos. La instancia acepta tráfico entrante únicamente a través de Systems Manager. El grupo de seguridad carece de reglas de entrada.
@@ -38,7 +37,7 @@ El compañero edita desde VS Code, hace commit y push a su rama, y se integra el
 Instala AWS CLI y el complemento Session Manager. Con el perfil del colaborador o el perfil administrador, ejecuta en PowerShell reemplazando el ID por el de Terraform:
 
 ```powershell
-aws ssm start-session --target i-ID --document-name easo-robot-modelos-tunnel --profile bot-trending --region us-east-1
+aws ssm start-session --target (aws ec2 describe-instances --filters Name=tag:Name,Values=easo-robot-modelos Name=instance-state-name,Values=running --query "Reservations[0].Instances[0].InstanceId" --output text --profile bot-trending --region us-east-1) --document-name easo-robot-modelos-tunnel --profile bot-trending --region us-east-1
 ```
 
 Mantén esa ventana abierta. Desde `servicios` verifica los tres endpoints `http://127.0.0.1:18080/llm/salud`, `http://127.0.0.1:18080/vlm/salud` y `http://127.0.0.1:18080/gpu/salud`. Con el token correspondiente en `.env`, arranca la aplicación local:
@@ -49,4 +48,15 @@ docker compose -f compose.yaml -f compose.victus-aws.yaml up -d --build gateway
 
 La misión continúa en http://localhost:4000/. Comprueba que los servicios estén listos antes de enviar órdenes. Para volver al modo local, levanta el Compose habitual con los perfiles `modelos` y `llm-local`.
 
-La EC2 se cobra mientras está encendida, incluso entre misiones. Detenla desde EC2 al cerrar la sesión. El disco EBS persiste. Si alguien publica mientras está detenida, vuelve a ejecutar el workflow después de iniciarla.
+La máquina con GPU la crea el grupo de Auto Scaling **easo-robot-modelos** (una sola máquina). Si AWS no tiene capacidad, prueba en orden `g6.xlarge`, `g5.xlarge` y `g6e.xlarge` (todas con 24 GB o más de VRAM) en cualquier zona. Al arrancar, la máquina toma la IP elástica y despliega sola el último `main`; su ID cambia cada vez, por eso el workflow la busca por la etiqueta `Name`.
+
+Se cobra mientras está encendida, incluso entre misiones. Encender y apagar:
+
+```powershell
+# Encender (tarda unos 15 minutos en quedar en línea: instala, descarga el modelo y despliega solo)
+aws autoscaling set-desired-capacity --auto-scaling-group-name easo-robot-modelos --desired-capacity 1 --profile bot-trending --region us-east-1
+# Apagar (se borra la máquina y su disco: no cobra nada más que la IP fija)
+aws autoscaling set-desired-capacity --auto-scaling-group-name easo-robot-modelos --desired-capacity 0 --profile bot-trending --region us-east-1
+```
+
+Al apagar se borran la máquina y su disco. Un push con la máquina apagada no falla: el workflow avisa y la próxima máquina despliega ese commit al arrancar.

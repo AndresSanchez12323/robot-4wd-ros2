@@ -20,10 +20,10 @@ variable "provision_gpu" {
   default     = false
   description = "Habilitar después de la aprobación de cuota y configuración del token."
 }
-variable "zona_gpu" {
-  type        = string
-  default     = "us-east-1a"
-  description = "Zona con capacidad g6.xlarge. Si AWS responde InsufficientInstanceCapacity, probar us-east-1c, d o f."
+variable "tipos_gpu" {
+  type        = list(string)
+  default     = ["g6.xlarge", "g5.xlarge", "g6e.xlarge"]
+  description = "Tipos permitidos, en orden de preferencia. Todos con 24 GB o mas de VRAM (el modelo ocupa unos 19 GB; g4dn no alcanza)."
 }
 variable "usuarios_panel" {
   type        = string
@@ -45,11 +45,11 @@ locals {
 data "aws_vpc" "default" {
   default = true
 }
-data "aws_subnet" "gpu" {
-  vpc_id = data.aws_vpc.default.id
+# Todas las zonas: si una se queda sin GPU, el grupo de Auto Scaling prueba en otra.
+data "aws_subnets" "gpu" {
   filter {
-    name   = "availability-zone"
-    values = [var.zona_gpu]
+    name   = "vpc-id"
+    values = [data.aws_vpc.default.id]
   }
   filter {
     name   = "default-for-az"
@@ -143,40 +143,114 @@ resource "aws_ssm_parameter" "usuarios" {
   type  = "SecureString"
   value = var.usuarios_panel
 }
+# Cada maquina nueva del grupo toma la IP fija al arrancar (arranque.sh).
+resource "aws_iam_role_policy" "ip_fija" {
+  count = var.provision_gpu ? 1 : 0
+  name  = "ip-fija"
+  role  = aws_iam_role.ec2.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow", Action = "ec2:AssociateAddress"
+        Resource = [
+          "arn:aws:ec2:us-east-1:473309510385:elastic-ip/${aws_eip.gpu[0].allocation_id}",
+          local.instance,
+          "arn:aws:ec2:us-east-1:473309510385:network-interface/*",
+        ]
+      },
+      { Effect = "Allow", Action = "ec2:DescribeAddresses", Resource = "*" }
+    ]
+  })
+}
 resource "aws_iam_instance_profile" "gpu" {
   name = local.name
   role = aws_iam_role.ec2.name
 }
-resource "aws_instance" "gpu" {
-  count                       = var.provision_gpu ? 1 : 0
-  ami                         = data.aws_ssm_parameter.ami.value
-  instance_type               = "g6.xlarge"
-  subnet_id                   = data.aws_subnet.gpu.id
-  associate_public_ip_address = true
-  vpc_security_group_ids      = [aws_security_group.gpu.id]
-  iam_instance_profile        = aws_iam_instance_profile.gpu.name
-  tags                        = { Name = local.name }
+# Una sola maquina con GPU, pero el grupo elige zona y tipo donde AWS tenga capacidad.
+# Apagar: aws autoscaling set-desired-capacity --auto-scaling-group-name easo-robot-modelos --desired-capacity 0
+# Encender: lo mismo con 1. Al apagar se borra el disco (no cobra); al encender se despliega solo.
+resource "aws_launch_template" "gpu" {
+  name                   = local.name
+  image_id               = data.aws_ssm_parameter.ami.value
+  vpc_security_group_ids = [aws_security_group.gpu.id]
+  update_default_version = true
+  iam_instance_profile {
+    name = aws_iam_instance_profile.gpu.name
+  }
   metadata_options {
     http_tokens                 = "required"
     http_put_response_hop_limit = 1
   }
-  root_block_device {
-    volume_type = "gp3"
-    volume_size = 80
-    encrypted   = true
+  block_device_mappings {
+    device_name = "/dev/sda1"
+    ebs {
+      volume_type           = "gp3"
+      volume_size           = 80
+      encrypted             = true
+      delete_on_termination = true
+    }
   }
-  user_data = file("${path.module}/bootstrap.sh")
-  lifecycle {
-    ignore_changes = [ami]
+  tag_specifications {
+    resource_type = "instance"
+    tags          = { Name = local.name }
   }
-  depends_on = [aws_iam_role_policy.ssm, aws_iam_role_policy.token]
+  tag_specifications {
+    resource_type = "volume"
+    tags          = { Name = local.name }
+  }
+  user_data = base64encode(join("\n", [
+    file("${path.module}/bootstrap.sh"),
+    "EIP_ID='${one(aws_eip.gpu[*].allocation_id)}'",
+    "cat >/opt/robot/deploy-inicial.sh <<'FIN_DEPLOY'",
+    file("${path.module}/deploy.sh"),
+    "FIN_DEPLOY",
+    file("${path.module}/arranque.sh"),
+  ]))
 }
-# IP fija: el dominio <ip>.sslip.io del panel y el PUENTE_URL del Victus no cambian al reiniciar.
+resource "aws_autoscaling_group" "gpu" {
+  count               = var.provision_gpu ? 1 : 0
+  name                = local.name
+  min_size            = 0
+  max_size            = 1
+  desired_capacity    = 1
+  vpc_zone_identifier = data.aws_subnets.gpu.ids
+  health_check_type   = "EC2"
+  mixed_instances_policy {
+    instances_distribution {
+      on_demand_base_capacity                  = 1
+      on_demand_percentage_above_base_capacity = 100
+      on_demand_allocation_strategy            = "prioritized"
+    }
+    launch_template {
+      launch_template_specification {
+        launch_template_id = aws_launch_template.gpu.id
+        version            = aws_launch_template.gpu.latest_version
+      }
+      dynamic "override" {
+        for_each = var.tipos_gpu
+        content {
+          instance_type = override.value
+        }
+      }
+    }
+  }
+  tag {
+    key                 = "Name"
+    value               = local.name
+    propagate_at_launch = true
+  }
+  lifecycle {
+    # Encender y apagar se hace con set-desired-capacity; Terraform no lo revierte.
+    ignore_changes = [desired_capacity]
+  }
+  depends_on = [aws_iam_role_policy.ssm, aws_iam_role_policy.token, aws_iam_role_policy.ip_fija]
+}
+# IP fija: el dominio <ip>.sslip.io del panel y el PUENTE_URL del Victus no cambian.
 resource "aws_eip" "gpu" {
-  count    = var.provision_gpu ? 1 : 0
-  domain   = "vpc"
-  instance = aws_instance.gpu[0].id
-  tags     = { Name = local.name }
+  count  = var.provision_gpu ? 1 : 0
+  domain = "vpc"
+  tags   = { Name = local.name }
 }
 resource "aws_ssm_document" "deploy" {
   name          = "${local.name}-deploy"
@@ -243,6 +317,11 @@ data "aws_iam_policy_document" "deploy" {
     actions   = ["ssm:GetCommandInvocation"]
     resources = ["*"]
   }
+  # La maquina cambia de ID cada vez que el grupo la crea: se busca por etiqueta.
+  statement {
+    actions   = ["ec2:DescribeInstances"]
+    resources = ["*"]
+  }
 }
 resource "aws_iam_role_policy" "github" {
   name   = "deploy"
@@ -275,8 +354,8 @@ resource "aws_iam_user_policy" "tunnel" {
     ]
   })
 }
-output "instance_id" {
-  value = one(aws_instance.gpu[*].id)
+output "grupo_gpu" {
+  value = one(aws_autoscaling_group.gpu[*].name)
 }
 output "panel" {
   value = one([for ip in aws_eip.gpu[*].public_ip : "https://${replace(ip, ".", "-")}.sslip.io/"])

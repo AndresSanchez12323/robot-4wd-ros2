@@ -14,11 +14,9 @@ permissions:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && vars.ROBOT_AWS_INSTANCE_ID != '' && vars.ROBOT_AWS_ROLE != ''
+    if: github.ref == 'refs/heads/main' && vars.ROBOT_AWS_ROLE != ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      INSTANCE_ID: ${{ vars.ROBOT_AWS_INSTANCE_ID }}
     steps:
       - name: Autenticar con AWS
         uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
@@ -30,9 +28,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" \
-            --document-name easo-robot-modelos-deploy --parameters "Commit=$GITHUB_SHA" \
-            --query Command.CommandId --output text)
+          # La maquina la crea un grupo de Auto Scaling: su ID cambia, se busca por nombre.
+          INSTANCE_ID=$(aws ec2 describe-instances \
+            --filters Name=tag:Name,Values=easo-robot-modelos Name=instance-state-name,Values=pending,running \
+            --query 'Reservations[].Instances[].InstanceId' --output text | awk '{print $1}')
+          if [[ -z "$INSTANCE_ID" || "$INSTANCE_ID" == None ]]; then
+            echo 'La GPU esta apagada. Al encenderla, la maquina nueva despliega sola el ultimo main.'
+            exit 0
+          fi
+          echo "Maquina: $INSTANCE_ID"
+          # Una maquina recien creada tarda unos minutos en registrarse en Systems Manager.
+          command_id=''
+          for ((attempt=0; attempt<40; attempt++)); do
+            if command_id=$(aws ssm send-command --instance-ids "$INSTANCE_ID" \
+                --document-name easo-robot-modelos-deploy --parameters "Commit=$GITHUB_SHA" \
+                --query Command.CommandId --output text 2>/dev/null); then
+              break
+            fi
+            command_id=''
+            sleep 15
+          done
+          [[ -n "$command_id" ]] || { echo 'La maquina no se registro en Systems Manager.'; exit 1; }
           echo "SSM: $command_id"
           for ((attempt=0; attempt<160; attempt++)); do
             status=$(aws ssm get-command-invocation --command-id "$command_id" \
