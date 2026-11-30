@@ -2,11 +2,12 @@
 
 import os
 import sys
+import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from comun.servicio import Base, leer_json, responder, servir, token_valido
-from vlm.logica import consultar, extraer, gpu_exigida_lista, jpeg_valido, mensaje, pedir_modelo
+from vlm.logica import FALLAS_MODELO, consultar, gpu_exigida_lista, jpeg_valido, mensaje, pedir_modelo, ver
 
 TOKEN = os.environ.get("TOKEN", "")
 MODELO_URL = os.environ.get("MODELO_URL", "").rstrip("/")
@@ -54,8 +55,9 @@ class VLM(Base):
             self.rechazar(400, "objeto o imagen")
             return
         try:
-            visto = extraer(pedir_modelo(MODELO_URL, mensaje(objeto.strip(), imagen, pistas)))
-        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            visto = ver(lambda cuerpo: pedir_modelo(MODELO_URL, cuerpo), mensaje(objeto.strip(), imagen, pistas))
+        except FALLAS_MODELO as exc:
+            print("vlm: el modelo fallo:", "".join(traceback.format_exception_only(exc)).strip(), file=sys.stderr, flush=True)
             self.rechazar(503, "el modelo de vision no respondio")
             return
         responder(self, 200, {"servicio": "vlm", "sano": True, **visto})

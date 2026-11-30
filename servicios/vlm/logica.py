@@ -121,6 +121,22 @@ def mensaje(objeto, imagen, pistas=None):
     }
 
 
+FALLAS_MODELO = (OSError, ValueError, KeyError, TypeError, IndexError)
+
+
+def ver(pedir, cuerpo, intentos=2):
+    """Pide y lee la respuesta; un JSON roto o un error pasajero se reintenta una vez.
+    Un timeout no se reintenta: el orquestador ya espero demasiado."""
+    for intento in range(intentos):
+        try:
+            return extraer(pedir(cuerpo))
+        except TimeoutError:
+            raise
+        except FALLAS_MODELO:
+            if intento == intentos - 1:
+                raise
+
+
 def pedir_modelo(url, cuerpo, timeout=75):
     solicitud = Request(
         url.rstrip("/") + "/v1/chat/completions",
