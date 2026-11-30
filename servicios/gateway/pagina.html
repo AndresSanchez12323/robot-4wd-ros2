@@ -3,306 +3,319 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Robot 4WD · Centro de misión</title>
 <style>
 :root{
-  --texto:#eef5ff;--suave:rgba(214,228,250,.64);--tenue:rgba(214,228,250,.38);
-  --ok:#34e3a1;--mal:#ff5f73;--aviso:#ffbd5a;--acento:#5ad8ff;--violeta:#a78bfa;--objetivo:#34e3a1;
-  --vidrio:linear-gradient(140deg,rgba(255,255,255,.13),rgba(255,255,255,.035) 55%,rgba(255,255,255,.07));
-  --vidrio2:rgba(255,255,255,.07);--linea:rgba(255,255,255,.15);--linea2:rgba(255,255,255,.28);
-  --sombra:0 24px 60px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(255,255,255,.05);
-  --radio:26px;
+  --fondo:#f2f2f4;--texto:#1d1d1f;--suave:#6e6e73;--tenue:#a1a1a6;--linea:#e5e5ea;--linea2:#d1d1d6;
+  --negro:#1d1d1f;--gris:#8e8e93;--claro:#f5f5f7;
+  --ok:#34c759;--mal:#ff3b30;--aviso:#ff9f0a;
+  --tarjeta:rgba(255,255,255,.66);
+  --sombra:0 1px 1px rgba(0,0,0,.03),0 10px 30px -12px rgba(0,0,0,.10);
+  --radio:22px;
 }
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;color:var(--texto);font:15px/1.45 "SF Pro Display",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-body{background:#060b18;overflow-x:hidden}
+html,body{margin:0;min-height:100%;color:var(--texto);
+  font:14px/1.45 "SF Pro Text","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{background:var(--fondo);overflow-x:hidden}
 button,input{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
 
-/* ---------- fondo líquido ---------- */
-.aura{position:fixed;inset:-20vmax;z-index:-2;pointer-events:none;
-  background:radial-gradient(40vmax 40vmax at 15% 20%,rgba(64,120,255,.55),transparent 60%),
-             radial-gradient(35vmax 35vmax at 85% 15%,rgba(167,139,250,.45),transparent 60%),
-             radial-gradient(45vmax 45vmax at 70% 85%,rgba(20,200,190,.35),transparent 60%),
-             radial-gradient(30vmax 30vmax at 20% 90%,rgba(255,95,150,.25),transparent 60%);
-  filter:blur(30px) saturate(130%);animation:flotar 28s ease-in-out infinite alternate}
-.grano{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.07;
-  background-image:radial-gradient(rgba(255,255,255,.7) 1px,transparent 1px);background-size:3px 3px}
-@keyframes flotar{0%{transform:translate3d(0,0,0) rotate(0)}50%{transform:translate3d(3vmax,-2vmax,0) rotate(8deg)}100%{transform:translate3d(-2vmax,3vmax,0) rotate(-6deg)}}
+/* Fondo: manchas grises muy suaves para que el vidrio se note sin color. */
+.fondo{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(50vw 50vw at 8% 0%,#ffffff 0,transparent 60%),
+             radial-gradient(40vw 40vw at 100% 30%,#e4e4e8 0,transparent 60%),
+             radial-gradient(45vw 45vw at 30% 100%,#e9e9ec 0,transparent 60%),var(--fondo)}
 
 /* ---------- vidrio ---------- */
-.vidrio{position:relative;background:var(--vidrio);border:1px solid var(--linea);border-radius:var(--radio);
-  box-shadow:var(--sombra);backdrop-filter:blur(26px) saturate(175%);-webkit-backdrop-filter:blur(26px) saturate(175%)}
-.vidrio::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:radial-gradient(120% 60% at 0% 0%,rgba(255,255,255,.16),transparent 45%),
-             radial-gradient(80% 50% at 100% 100%,rgba(255,255,255,.06),transparent 60%)}
-.vidrio>*{position:relative}
+.vidrio{background:var(--tarjeta);border:1px solid rgba(255,255,255,.85);border-radius:var(--radio);
+  box-shadow:var(--sombra),inset 0 0 0 .5px rgba(0,0,0,.05);
+  backdrop-filter:blur(30px) saturate(160%);-webkit-backdrop-filter:blur(30px) saturate(160%)}
 
 /* ---------- cabecera ---------- */
-header{position:sticky;top:12px;z-index:20;margin:12px auto 0;max-width:1520px;width:calc(100% - 28px);
-  display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px 10px 18px;border-radius:22px}
+header{position:sticky;top:12px;z-index:20;margin:12px auto 0;max-width:1440px;width:calc(100% - 32px);
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 8px 8px 14px;border-radius:18px}
 .marca{display:flex;align-items:center;gap:10px;margin-right:auto}
-.marca .logo{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-size:19px;
-  background:linear-gradient(140deg,rgba(90,216,255,.55),rgba(167,139,250,.45));box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 18px rgba(90,216,255,.25)}
-.marca h1{font-size:17px;margin:0;letter-spacing:.2px}
-.marca h1 small{display:block;font-size:11.5px;color:var(--suave);font-weight:500;letter-spacing:.6px;text-transform:uppercase}
-.pastilla{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:650;
-  background:rgba(255,255,255,.08);border:1px solid var(--linea);box-shadow:inset 0 1px 0 rgba(255,255,255,.18);white-space:nowrap}
-.pastilla i{width:8px;height:8px;border-radius:50%;background:var(--tenue);display:inline-block;flex:none}
-.pastilla.ok i{background:var(--ok);box-shadow:0 0 10px var(--ok)}
-.pastilla.mal i{background:var(--mal);box-shadow:0 0 10px var(--mal)}
-.pastilla.aviso i{background:var(--aviso);box-shadow:0 0 10px var(--aviso);animation:latir 1.2s ease-in-out infinite}
-.pastilla.azul i{background:var(--acento);box-shadow:0 0 10px var(--acento);animation:latir 1.2s ease-in-out infinite}
-@keyframes latir{50%{transform:scale(.6);opacity:.6}}
-.usuario{display:inline-flex;align-items:center;gap:6px;color:var(--suave);font-size:13px;padding:0 4px}
+.marca .logo{width:30px;height:30px;border-radius:9px;background:var(--negro);display:grid;place-items:center}
+.marca h1{font-size:15px;margin:0;font-weight:650;letter-spacing:-.1px;line-height:1.15}
+.marca h1 small{display:block;font-size:12px;color:var(--suave);font-weight:450}
+.estado{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;font-size:12.5px;font-weight:550;
+  color:var(--texto);background:rgba(255,255,255,.7);border:1px solid var(--linea);white-space:nowrap}
+.estado i{width:7px;height:7px;border-radius:50%;background:var(--tenue);flex:none}
+.estado.ok i{background:var(--ok)}.estado.mal i{background:var(--mal)}
+.estado.aviso i{background:var(--aviso);animation:latir 1.2s ease-in-out infinite}
+.estado.azul i{background:var(--negro);animation:latir 1.2s ease-in-out infinite}
+@keyframes latir{50%{opacity:.3}}
+.sep{width:1px;height:22px;background:var(--linea);margin:0 4px}
+.usuario{color:var(--suave);font-size:13px;padding:0 4px}
 .salir{display:inline;margin:0}
 
 /* ---------- botones ---------- */
-.boton{border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:10px 18px;font-weight:700;cursor:pointer;color:#03121c;
-  background:linear-gradient(180deg,#8be7ff,#3cc3f0);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 8px 22px rgba(60,195,240,.28);
-  transition:transform .12s ease,box-shadow .2s ease,filter .2s}
-.boton:hover{transform:translateY(-1px);filter:brightness(1.06)}
-.boton:active{transform:translateY(1px) scale(.98)}
-.boton:disabled{opacity:.4;cursor:not-allowed;transform:none;filter:grayscale(.4)}
-.boton.ir{background:linear-gradient(180deg,#7ff5c6,#20c98b);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 8px 22px rgba(32,201,139,.3)}
-.boton.parar{background:linear-gradient(180deg,#ff8b98,#f0384f);color:#fff;letter-spacing:.6px;padding:10px 20px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 8px 26px rgba(240,56,79,.45)}
-.boton.sec{background:rgba(255,255,255,.09);color:var(--texto);border-color:var(--linea);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
-.boton.sec.activo{background:linear-gradient(180deg,rgba(90,216,255,.45),rgba(90,216,255,.2));border-color:rgba(90,216,255,.7)}
-.enlace{background:rgba(255,255,255,.06);border:1px solid var(--linea);border-radius:10px;color:var(--suave);cursor:pointer;font-size:12.5px;padding:5px 10px}
-.enlace:hover{color:var(--texto)}
+.boton{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:9px 16px;font-weight:600;
+  cursor:pointer;color:#fff;background:var(--negro);transition:transform .12s ease,background .2s,opacity .2s;white-space:nowrap}
+.boton:hover{background:#3a3a3c}
+.boton:active{transform:scale(.97)}
+.boton:disabled{opacity:.3;cursor:not-allowed;transform:none}
+.boton.sec{background:rgba(255,255,255,.85);color:var(--texto);box-shadow:inset 0 0 0 1px var(--linea2)}
+.boton.sec:hover{background:#fff}
+.boton.sec.activo{background:var(--negro);color:#fff;box-shadow:none}
+.boton.parar{padding:9px 16px;letter-spacing:.3px}
+.boton.parar b{width:9px;height:9px;border-radius:2px;background:var(--mal)}
+.boton.fantasma{background:transparent;color:var(--suave);padding:7px 10px}
+.boton.fantasma:hover{background:rgba(0,0,0,.05);color:var(--texto)}
 
 /* ---------- rejilla ---------- */
-main{display:grid;gap:16px;padding:16px 14px 40px;grid-template-columns:repeat(12,1fr);max-width:1520px;margin:0 auto}
-.tarjeta{padding:18px;min-width:0}
-.tarjeta h2{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:var(--suave);margin:0 0 14px;display:flex;align-items:center;gap:8px;font-weight:700}
-.tarjeta h2 .der{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500}
+main{display:grid;gap:16px;padding:16px 16px 48px;grid-template-columns:repeat(12,minmax(0,1fr));max-width:1440px;margin:0 auto}
+.tarjeta{padding:20px;min-width:0;display:flex;flex-direction:column}
+.cab{display:flex;align-items:center;gap:10px;margin-bottom:16px;min-height:32px;flex-wrap:wrap}
+.cab h2{font-size:15px;font-weight:650;margin:0;letter-spacing:-.1px}
+.cab .sub{color:var(--suave);font-size:12.5px}
+.cab .der{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .c12{grid-column:span 12}.c7{grid-column:span 7}.c5{grid-column:span 5}.c4{grid-column:span 4}.c8{grid-column:span 8}
-@media (max-width:1150px){.c7,.c5,.c4,.c8{grid-column:span 12}}
-.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.campo{flex:1;min-width:200px;padding:12px 16px;border-radius:16px;border:1px solid var(--linea);background:rgba(0,0,0,.22);
-  box-shadow:inset 0 2px 8px rgba(0,0,0,.25);outline:none;transition:border-color .2s,box-shadow .2s}
-.campo:focus{border-color:rgba(90,216,255,.7);box-shadow:inset 0 2px 8px rgba(0,0,0,.25),0 0 0 4px rgba(90,216,255,.15)}
+@media (max-width:1100px){.c7,.c5,.c4,.c8{grid-column:span 12}}
+
+.campo{flex:1;min-width:180px;padding:11px 14px;border-radius:12px;border:0;background:rgba(255,255,255,.9);
+  box-shadow:inset 0 0 0 1px var(--linea2);outline:none;transition:box-shadow .15s}
+.campo:focus{box-shadow:inset 0 0 0 1.5px var(--negro),0 0 0 4px rgba(0,0,0,.06)}
 .campo::placeholder{color:var(--tenue)}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;max-height:72px;overflow:auto}
-.chip{padding:5px 12px;border-radius:999px;border:1px solid var(--linea);background:rgba(255,255,255,.06);cursor:pointer;font-size:12.5px;
-  transition:background .2s,border-color .2s}
-.chip:hover{border-color:rgba(90,216,255,.6);background:rgba(90,216,255,.12)}
-.chip.activo{border-color:var(--ok);color:var(--ok);background:rgba(52,227,161,.12);font-weight:700}
-.datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px}
-.dato{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:10px 12px}
-.dato b{display:block;font-size:11px;color:var(--suave);font-weight:600;letter-spacing:.4px;text-transform:uppercase}
-.dato span{font-size:16px;font-weight:650;word-break:break-word}
-.dato span.ok{color:var(--ok)}.dato span.mal{color:var(--mal)}
-.ruta{display:flex;gap:0;flex-wrap:wrap;margin-top:14px;align-items:center}
-.paso{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--linea);font-size:12.5px}
-.paso+.paso{margin-left:22px;position:relative}
-.paso+.paso::before{content:"";position:absolute;left:-20px;top:50%;width:18px;border-top:2px dotted var(--tenue)}
-.paso.actual{border-color:var(--aviso);color:var(--aviso);box-shadow:0 0 16px rgba(255,189,90,.25)}
-.paso.hecho{border-color:var(--ok);color:var(--ok)}
-.mensaje{margin-top:12px;min-height:20px;color:var(--aviso);font-size:13.5px}
+.campo.chico{min-width:110px;max-width:150px;padding:8px 12px;flex:none}
+.fila{display:flex;gap:8px;align-items:center}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;max-height:68px;overflow:auto}
+.chip{padding:5px 11px;border-radius:999px;border:0;background:rgba(0,0,0,.045);color:var(--texto);cursor:pointer;font-size:12.5px;transition:background .15s}
+.chip:hover{background:rgba(0,0,0,.09)}
+.chip.activo{background:var(--negro);color:#fff}
+.seg{display:inline-flex;padding:3px;border-radius:11px;background:rgba(0,0,0,.05);gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:5px 11px;font-size:12.5px;font-weight:550;color:var(--suave);cursor:pointer}
+.seg button.activo{background:#fff;color:var(--texto);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:18px;border-top:1px solid var(--linea)}
+@media (max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{padding:14px 12px 0 0}
+.stat b{display:block;font-size:12px;color:var(--suave);font-weight:500}
+.stat span{display:block;font-size:17px;font-weight:600;letter-spacing:-.2px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ruta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px;min-height:0}
+.paso{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--suave)}
+.paso em{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:650;
+  background:rgba(0,0,0,.06);color:var(--suave)}
+.paso.actual{color:var(--texto);font-weight:600}.paso.actual em{background:var(--negro);color:#fff}
+.paso.hecho em{background:var(--linea2);color:var(--texto)}
+.paso+.paso::before{content:"";width:16px;height:1px;background:var(--linea2);margin-right:2px}
+.mensaje{margin-top:auto;padding-top:14px;min-height:34px;color:var(--suave);font-size:13px}
 
 /* ---------- carro ---------- */
-.carroGrid{display:grid;grid-template-columns:minmax(200px,250px) 1fr;gap:18px;align-items:center}
-@media (max-width:640px){.carroGrid{grid-template-columns:1fr}}
-.escena{position:relative;aspect-ratio:260/380;max-height:380px;margin:0 auto;width:100%}
-.escena svg{width:100%;height:100%;overflow:visible;transition:filter .4s,opacity .4s}
-.escena[data-estado=sinEnlace] svg{filter:grayscale(1) brightness(.7);opacity:.55}
-.escena[data-estado=noListo] #cuerpo{stroke:rgba(255,95,115,.7)}
+.carroGrid{display:grid;grid-template-columns:minmax(180px,230px) 1fr;gap:22px;align-items:center;flex:1}
+@media (max-width:560px){.carroGrid{grid-template-columns:1fr}}
+.escena{position:relative;aspect-ratio:260/380;width:100%;max-height:360px;margin:0 auto;border-radius:18px;overflow:hidden;
+  background:linear-gradient(180deg,#fafafa,#f0f0f2);box-shadow:inset 0 0 0 1px var(--linea)}
+.escena svg{width:100%;height:100%;display:block;transition:opacity .4s,filter .4s}
+.escena[data-estado=sinEnlace] svg{opacity:.45;filter:grayscale(1)}
+.suelo{animation:suelo .5s linear infinite;animation-play-state:paused}
+.escena[data-mov="1"] .suelo{animation-play-state:running}
+.escena[data-estado=retrocede] .suelo{animation-direction:reverse}
+.escena[data-estado=giraIzq] .suelo,.escena[data-estado=giraDer] .suelo{animation-duration:1.4s}
+@keyframes suelo{from{transform:translateY(0)}to{transform:translateY(32px)}}
 #cocheG{transform-box:fill-box;transform-origin:50% 50%;transition:transform .4s}
-.escena[data-mov="1"] #cocheG{animation:vibrar .28s ease-in-out infinite alternate}
-.escena[data-estado=giraIzq] #cocheG{animation:girarIzq 1.4s ease-in-out infinite}
-.escena[data-estado=giraDer] #cocheG{animation:girarDer 1.4s ease-in-out infinite}
-@keyframes vibrar{to{transform:translateY(-1.5px)}}
-@keyframes girarIzq{50%{transform:rotate(-9deg)}}
-@keyframes girarDer{50%{transform:rotate(9deg)}}
-@keyframes rodar{to{transform:translateY(-8px)}}
+.escena[data-mov="1"] #cocheG{animation:vibrar .25s ease-in-out infinite alternate}
+.escena[data-estado=giraIzq] #cocheG{animation:girarIzq 1.6s ease-in-out infinite}
+.escena[data-estado=giraDer] #cocheG{animation:girarDer 1.6s ease-in-out infinite}
+@keyframes vibrar{to{transform:translateY(-1.2px)}}
+@keyframes girarIzq{50%{transform:rotate(-10deg)}}
+@keyframes girarDer{50%{transform:rotate(10deg)}}
 .banda{animation:rodar .4s linear infinite;animation-play-state:paused}
-.faro{opacity:.25;transition:opacity .3s}
+@keyframes rodar{to{transform:translateY(-8px)}}
+.faro{fill:#e5e5ea;transition:fill .3s}
 .haz{opacity:0;transition:opacity .3s}
-.escena[data-mov="1"] .faro,.escena[data-estado=quieto] .faro,.escena[data-estado=llego] .faro,.escena[data-estado=pensando] .faro{opacity:1}
-.escena[data-mov="1"] .haz{opacity:.55}
-.freno{fill:#4b1620;transition:fill .2s,filter .2s}
-.escena[data-estado=detenido] .freno,.escena[data-estado=noListo] .freno{fill:#ff2d4b;filter:drop-shadow(0 0 6px #ff2d4b)}
-.escena[data-estado=retrocede] .freno{fill:#fff;filter:drop-shadow(0 0 6px #fff)}
+.escena[data-mov="1"] .faro,.escena[data-estado=pensando] .faro,.escena[data-estado=llego] .faro{fill:#fff;filter:drop-shadow(0 0 3px rgba(0,0,0,.25))}
+.escena[data-mov="1"]:not([data-estado=retrocede]) .haz{opacity:1}
+.freno{fill:#d1d1d6;transition:fill .2s}
+.escena[data-estado=detenido] .freno,.escena[data-estado=noListo] .freno{fill:var(--mal)}
+.escena[data-estado=retrocede] .freno{fill:#fff;stroke:#8e8e93}
 .barrido{transform-origin:0 0;animation:girar 1.6s linear infinite}
 .escena.sinLidar .barrido{animation:none;opacity:.15}
 @keyframes girar{to{transform:rotate(360deg)}}
-#lente{fill:#2a3b55;transition:fill .3s}
-.escena.conCamara #lente{fill:var(--acento);filter:drop-shadow(0 0 5px var(--acento))}
+#lente{fill:#48484a;transition:fill .3s}
+.escena.conCamara #lente{fill:#fff}
 .escena[data-estado=pensando] #lente{animation:pensar .8s ease-in-out infinite}
-@keyframes pensar{50%{fill:#fff;filter:drop-shadow(0 0 10px #fff)}}
-.estela,.estelaF{opacity:0}
-.escena[data-estado=avanza] .estela{opacity:1}
-.escena[data-estado=retrocede] .estelaF{opacity:1}
-.estela line,.estelaF line{stroke:rgba(140,220,255,.7);stroke-width:3;stroke-linecap:round;animation:estela .6s linear infinite}
-.estelaF line{animation-name:estelaF}
-.estela line:nth-child(2),.estelaF line:nth-child(2){animation-delay:-.2s}.estela line:nth-child(3),.estelaF line:nth-child(3){animation-delay:-.4s}
-@keyframes estela{from{transform:translateY(-6px);opacity:.9}to{transform:translateY(18px);opacity:0}}
-@keyframes estelaF{from{transform:translateY(6px);opacity:.9}to{transform:translateY(-18px);opacity:0}}
+@keyframes pensar{50%{fill:#8e8e93}}
 .flecha{opacity:0;transition:opacity .3s}
 .escena[data-estado=giraIzq] .flecha.izq,.escena[data-estado=giraDer] .flecha.der{opacity:1}
 .peligro{opacity:0}
-.escena.cerca .peligro{opacity:1;animation:peligro .7s ease-in-out infinite}
-@keyframes peligro{50%{opacity:.25}}
+.escena.cerca .peligro{opacity:1;animation:latir .7s ease-in-out infinite}
 .anillo{opacity:0;transform-box:fill-box;transform-origin:center}
-.escena[data-estado=llego] .anillo{animation:anillo 1.6s ease-out infinite}
-@keyframes anillo{from{opacity:.8;transform:scale(.7)}to{opacity:0;transform:scale(1.25)}}
+.escena[data-estado=llego] .anillo{animation:anillo 1.8s ease-out infinite}
+@keyframes anillo{from{opacity:.6;transform:scale(.7)}to{opacity:0;transform:scale(1.2)}}
 .etiquetaManual{opacity:0;transition:opacity .3s}
 .escena.manual .etiquetaManual{opacity:1}
-.estadoCarro h3{margin:0;font-size:28px;letter-spacing:-.3px;line-height:1.1}
-.estadoCarro p{margin:6px 0 0;color:var(--suave);font-size:14px;min-height:20px}
-.sensores{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
-.sensor{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:12px;font-size:12px;font-weight:600;
-  background:rgba(255,255,255,.06);border:1px solid var(--linea)}
-.sensor i{width:7px;height:7px;border-radius:50%;background:var(--mal);box-shadow:0 0 8px var(--mal)}
-.sensor.ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
-.ruedas{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
-.rueda{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:12px;color:var(--suave)}
-.barra{position:relative;height:12px;border-radius:999px;background:rgba(0,0,0,.3);border:1px solid var(--linea);overflow:hidden}
-.barra::after{content:"";position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed rgba(255,255,255,.35)}
-.barra i{position:absolute;top:1px;bottom:1px;border-radius:999px;transition:all .08s linear}
-.rueda b{color:var(--texto);font-size:14px;min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+#cuerpo{transition:stroke .3s}
+.escena[data-estado=noListo] #cuerpo{stroke:var(--mal);stroke-dasharray:6 5}
 
-/* ---------- mando ---------- */
-.mandoGrid{display:grid;grid-template-columns:minmax(320px,1.25fr) minmax(280px,1fr);gap:20px;align-items:center}
-@media (max-width:1000px){.mandoGrid{grid-template-columns:1fr}}
-.control{position:relative;max-width:520px;width:100%;margin:0 auto}
-.control svg{width:100%;height:auto;display:block;transition:opacity .4s,filter .4s}
-.control.apagado svg{opacity:.5;filter:saturate(.3)}
-.cuerpoMando{fill:url(#gMando);stroke:rgba(255,255,255,.4);stroke-width:1.5}
-.tecla{fill:rgba(255,255,255,.09);stroke:rgba(255,255,255,.32);stroke-width:1.3;transition:fill .08s,stroke .08s,filter .08s}
-.tecla.on{fill:var(--c,rgba(90,216,255,.6));stroke:#fff;filter:drop-shadow(0 0 10px var(--c,#5ad8ff))}
-.simbolo{fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.rotulo{font:700 11px system-ui;fill:rgba(255,255,255,.72);text-anchor:middle;pointer-events:none;letter-spacing:.5px}
-.rotulo.chico{font-size:8.5px;fill:rgba(255,255,255,.55)}
-.base{fill:rgba(0,0,0,.35);stroke:rgba(255,255,255,.22)}
-.cap{fill:url(#gCap);stroke:rgba(255,255,255,.45);stroke-width:1.2}
-.capG.on .cap{stroke:var(--acento);filter:drop-shadow(0 0 10px var(--acento))}
-.gatFondo{fill:rgba(255,255,255,.07);stroke:rgba(255,255,255,.3)}
-#luz{transition:fill .3s,filter .3s}
-.ultimo{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font-size:13px;font-weight:700;
-  background:rgba(90,216,255,.18);border:1px solid rgba(90,216,255,.55);opacity:0;transition:opacity .25s;white-space:nowrap;pointer-events:none}
-.ultimo.ver{opacity:1}
-.ladoMando{display:grid;gap:14px}
-.medidor{display:grid;grid-template-columns:44px 1fr 44px;gap:10px;align-items:center;font-size:12.5px;color:var(--suave)}
-.medidor b{color:var(--texto)}
-.medidor span{text-align:right;font-variant-numeric:tabular-nums}
-.pista{height:10px;border-radius:999px;background:rgba(0,0,0,.3);border:1px solid var(--linea);overflow:hidden}
-.pista i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#20c98b,#7ff5c6);transition:width .06s linear}
-.pista.rev i{background:linear-gradient(90deg,#f0a63c,#ffd38a)}
-.pista.giro i{background:linear-gradient(90deg,#3cc3f0,#a78bfa)}
-.niveles{display:flex;gap:6px;flex-wrap:wrap}
-.botones{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;font-size:12.5px}
-.botones span{display:flex;gap:8px;align-items:center;color:var(--suave);padding:4px 6px;border-radius:10px;transition:background .1s}
-.botones kbd{min-width:44px;text-align:center;padding:3px 6px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid var(--linea);color:var(--texto);font:700 11.5px system-ui}
-.botones span.pulsado{background:rgba(90,216,255,.12);color:var(--texto)}
-.botones span.pulsado kbd{border-color:var(--acento);color:var(--acento);box-shadow:0 0 10px rgba(90,216,255,.45)}
-.nota{font-size:12.5px;color:var(--suave)}
+.estadoCarro h3{margin:0;font-size:26px;font-weight:700;letter-spacing:-.6px;line-height:1.1}
+.estadoCarro p{margin:6px 0 0;color:var(--suave);font-size:13.5px;min-height:40px}
+.sensores{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:16px}
+.sensor{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--suave)}
+.sensor i{width:6px;height:6px;border-radius:50%;background:var(--mal)}
+.sensor.ok{color:var(--texto)}.sensor.ok i{background:var(--ok)}
+.ruedas{display:grid;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--linea)}
+.rueda{display:grid;grid-template-columns:62px 1fr 40px;gap:10px;align-items:center;font-size:12.5px;color:var(--suave)}
+.barra{position:relative;height:6px;border-radius:999px;background:rgba(0,0,0,.07)}
+.barra::after{content:"";position:absolute;top:-3px;bottom:-3px;left:50%;width:1px;background:var(--linea2)}
+.barra i{position:absolute;top:0;bottom:0;border-radius:999px;background:var(--negro);transition:all .08s linear}
+.barra i.atras{background:var(--gris)}
+.rueda b{color:var(--texto);font-weight:600;text-align:right}
 
-/* ---------- visión, radar ---------- */
-.lienzo{position:relative;width:100%;background:rgba(0,0,0,.35);border-radius:18px;overflow:hidden;border:1px solid var(--linea);box-shadow:inset 0 2px 14px rgba(0,0,0,.4)}
+/* ---------- mando (DualShock 4) ---------- */
+.mandoGrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,1fr);gap:28px;align-items:center}
+@media (max-width:980px){.mandoGrid{grid-template-columns:1fr}}
+.control{position:relative;max-width:600px;width:100%;margin:0 auto}
+.control svg{width:100%;height:auto;display:block;transition:opacity .4s}
+.control.apagado svg{opacity:.55}
+.ds4{fill:url(#gDs4);stroke:#c7c7cc;stroke-width:1.2}
+.tecla .forma{fill:#fff;stroke:#c7c7cc;stroke-width:1.1;transition:fill .07s,stroke .07s}
+.tecla .simbolo{fill:none;stroke:#8e8e93;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:stroke .07s}
+.tecla .txt{fill:#8e8e93;font:600 9px system-ui;text-anchor:middle;transition:fill .07s}
+.tecla.on .forma{fill:var(--negro);stroke:var(--negro)}
+.tecla.on .simbolo{stroke:#fff}.tecla.on .txt{fill:#fff}
+.pozo{fill:#e5e5ea;stroke:#d1d1d6}
+.cap{fill:url(#gCap);stroke:#1d1d1f}
+.capG .aro{fill:none;stroke:#48484a;stroke-width:1.2;transition:stroke .07s}
+.capG.on .aro{stroke:#fff;stroke-width:2}
+.gat{fill:#fff;stroke:#c7c7cc;stroke-width:1.1}
+.gatNivel{fill:var(--negro)}
+.rot{fill:#8e8e93;font:600 9.5px system-ui;text-anchor:middle;letter-spacing:.4px}
+.rotBlanco{fill:#8e8e93;font:600 10px system-ui;text-anchor:middle}
+#luz{transition:fill .3s}
+.ultimo{position:absolute;left:50%;top:-6px;transform:translate(-50%,-4px);padding:6px 13px;border-radius:999px;font-size:12.5px;font-weight:600;
+  background:var(--negro);color:#fff;opacity:0;transition:opacity .2s,transform .2s;white-space:nowrap;pointer-events:none}
+.ultimo.ver{opacity:1;transform:translate(-50%,0)}
+.ladoMando{display:grid;gap:18px;min-width:0}
+.medidor{display:grid;grid-template-columns:40px 1fr 42px;gap:12px;align-items:center;font-size:12.5px;color:var(--suave)}
+.medidor b{color:var(--texto);font-weight:600}
+.medidor span{text-align:right}
+.pista{height:6px;border-radius:999px;background:rgba(0,0,0,.07);overflow:hidden}
+.pista i{display:block;height:100%;width:0;border-radius:999px;background:var(--negro);transition:width .06s linear}
+.pista.rev i{background:var(--gris)}
+.rotulo{font-size:12px;color:var(--suave);margin-bottom:8px}
+.botones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;font-size:12.5px}
+.botones span{display:flex;gap:10px;align-items:center;color:var(--suave);padding:5px 6px;border-radius:9px;transition:background .1s,color .1s}
+.botones kbd{min-width:46px;text-align:center;padding:2px 6px;border-radius:7px;background:#fff;box-shadow:inset 0 0 0 1px var(--linea2);
+  color:var(--texto);font:600 11px system-ui;transition:background .1s,color .1s}
+.botones span.pulsado{color:var(--texto);background:rgba(0,0,0,.04)}
+.botones span.pulsado kbd{background:var(--negro);color:#fff;box-shadow:none}
+
+/* ---------- cámara, radar ---------- */
+.lienzo{position:relative;width:100%;border-radius:16px;overflow:hidden;background:#fafafa;box-shadow:inset 0 0 0 1px var(--linea)}
 .lienzo canvas{display:block;width:100%;height:auto}
-.vacio{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--suave);text-align:center;padding:20px}
-.leyenda{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--suave);margin-top:10px}
-.leyenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.lienzo.foto{aspect-ratio:16/8;transition:aspect-ratio .3s}
+.lienzo.foto.conFoto{aspect-ratio:4/3}
+.lienzo.foto canvas{height:100%;object-fit:contain;background:#111}
+.vacio{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;color:var(--suave);
+  text-align:center;padding:24px;background:#fafafa;font-size:13px}
+.vacio svg{opacity:.5}
+.leyenda{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12.5px;color:var(--suave);margin-top:12px}
+.leyenda b{color:var(--texto);font-weight:600}
+.leyenda i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 
 /* ---------- servicios, telemetría, bitácora ---------- */
-.servicios{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}
-.serv{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.055);border-radius:16px;padding:10px 12px;border:1px solid rgba(255,255,255,.08);transition:border-color .3s}
-.serv.mal{border-color:rgba(255,95,115,.6);background:rgba(255,95,115,.08)}
-.serv i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--ok);box-shadow:0 0 10px var(--ok)}
-.serv.mal i{background:var(--mal);box-shadow:0 0 10px var(--mal)}
-.serv b{font-size:14px}.serv small{display:block;color:var(--suave);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.servicios{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0 20px}
+.serv{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--linea);min-width:0}
+.serv i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--ok)}
+.serv.mal i{background:var(--mal)}
 .serv>div{flex:1;min-width:0}
-.serv .donde{flex:none;margin-left:auto;font-size:10px;font-weight:700;padding:2px 7px;border-radius:8px;letter-spacing:.4px}
-.donde.aws{background:rgba(255,189,90,.15);color:#ffd28f}
-.donde.victus{background:rgba(167,139,250,.18);color:#cdbcff}
-.tele{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
-.log{margin:0;padding:0;list-style:none;max-height:330px;overflow:auto;font-size:13px}
-.log li{display:grid;grid-template-columns:30px 96px 130px 1fr;gap:8px;padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.07)}
-.log li:hover{background:rgba(255,255,255,.04)}
+.serv b{font-size:13.5px;font-weight:600}
+.serv.mal b{color:var(--mal)}
+.serv small{display:block;color:var(--suave);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.donde{flex:none;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:6px;color:var(--suave);box-shadow:inset 0 0 0 1px var(--linea2)}
+.tele{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--linea);font-size:13px;min-width:0}
+.kv b{color:var(--suave);font-weight:450;white-space:nowrap}
+.kv span{font-weight:600;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv .si{color:var(--texto)}.kv .no{color:var(--mal)}
+.log{margin:0;padding:0;list-style:none;max-height:320px;overflow:auto;font-size:13px}
+.log li{display:grid;grid-template-columns:32px 110px 170px 1fr;gap:12px;padding:10px 4px;border-bottom:1px solid var(--linea)}
+.log li.vacia{display:block;color:var(--suave)}
 .log li span:first-child{color:var(--tenue)}
+.log li span:nth-child(2){font-weight:600}
+.log li span:nth-child(3){color:var(--suave)}
 @media (max-width:640px){.log li{grid-template-columns:24px 1fr}.log li span:nth-child(3){display:none}}
 
-/* ---------- aviso flotante ---------- */
-.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);z-index:30;padding:11px 18px;border-radius:16px;font-size:14px;
-  opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:min(560px,90vw);text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);z-index:30;padding:10px 16px;border-radius:14px;font-size:13.5px;
+  color:#fff;background:rgba(29,29,31,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;max-width:min(560px,90vw);text-align:center}
 .toast.ver{opacity:1;transform:translate(-50%,0)}
-::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:8px}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:rgba(0,0,0,.12);border-radius:8px}
 @media (prefers-reduced-motion:reduce){*,*::before{animation-duration:0s!important;animation-iteration-count:1!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div class="aura"></div><div class="grano"></div>
+<div class="fondo"></div>
 
 <header class="vidrio">
-  <div class="marca"><div class="logo">🤖</div><h1>Robot 4WD<small>Centro de misión</small></h1></div>
-  <span id="global" class="pastilla"><i></i><span>Revisando…</span></span>
-  <span id="carro" class="pastilla"><i></i><span>Carro</span></span>
-  <span id="modo" class="pastilla"><i></i><span>En espera</span></span>
-  <span class="usuario">👤 __USUARIO__</span>
-  <form class="salir" method="post" action="/salir"><button class="enlace" type="submit">Salir</button></form>
-  <button class="boton parar" id="parar" type="button">■ PARAR</button>
+  <div class="marca">
+    <div class="logo"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="4" y="1.5" width="8" height="13" rx="3" fill="#fff"/><rect x="1.5" y="3" width="2.5" height="4" rx="1" fill="#fff"/><rect x="12" y="3" width="2.5" height="4" rx="1" fill="#fff"/><rect x="1.5" y="9" width="2.5" height="4" rx="1" fill="#fff"/><rect x="12" y="9" width="2.5" height="4" rx="1" fill="#fff"/></svg></div>
+    <h1>Robot 4WD<small>Centro de misión</small></h1>
+  </div>
+  <span id="global" class="estado"><i></i><span>Revisando…</span></span>
+  <span id="carro" class="estado"><i></i><span>Carro</span></span>
+  <span id="modo" class="estado"><i></i><span>En espera</span></span>
+  <span class="sep"></span>
+  <span class="usuario">__USUARIO__</span>
+  <form class="salir" method="post" action="/salir"><button class="boton fantasma" type="submit">Salir</button></form>
+  <button class="boton parar" id="parar" type="button"><b></b>PARAR</button>
 </header>
 
 <main>
   <!-- ===== carro ===== -->
   <section class="tarjeta vidrio c5">
-    <h2>El carro <span class="der" id="carModo"></span></h2>
+    <div class="cab"><h2>Carro</h2><span class="sub" id="carVersion"></span><div class="der" id="carModo"></div></div>
     <div class="carroGrid">
       <div class="escena" id="escena" data-estado="sinEnlace" data-mov="0">
         <svg viewBox="0 0 260 380" aria-label="Dibujo del carro">
           <defs>
-            <linearGradient id="gCuerpo" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#9fe6ff" stop-opacity=".7"/><stop offset=".45" stop-color="#4f7cff" stop-opacity=".45"/><stop offset="1" stop-color="#2a1f6b" stop-opacity=".75"/>
+            <linearGradient id="gCuerpo" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#ececef"/><stop offset=".35" stop-color="#ffffff"/><stop offset=".65" stop-color="#ffffff"/><stop offset="1" stop-color="#e5e5ea"/>
             </linearGradient>
-            <linearGradient id="gVidrio" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#0b1730" stop-opacity=".9"/><stop offset="1" stop-color="#25407a" stop-opacity=".8"/>
-            </linearGradient>
-            <linearGradient id="gBrillo" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
-            </linearGradient>
-            <radialGradient id="gHaz" cx=".5" cy="1" r="1"><stop offset="0" stop-color="#fff6c8" stop-opacity=".8"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></radialGradient>
-            <radialGradient id="gBarrido" cx="0" cy="0" r="1"><stop offset="0" stop-color="#5ad8ff" stop-opacity=".9"/><stop offset="1" stop-color="#5ad8ff" stop-opacity="0"/></radialGradient>
-            <clipPath id="clipRueda"><rect x="-17" y="-37" width="34" height="74" rx="10"/></clipPath>
-            <filter id="fSombra" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+            <linearGradient id="gHaz" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8e8e93" stop-opacity=".22"/><stop offset="1" stop-color="#8e8e93" stop-opacity="0"/></linearGradient>
+            <radialGradient id="gBarrido" cx="0" cy="0" r="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+            <clipPath id="clipRueda"><rect x="-16" y="-36" width="32" height="72" rx="9"/></clipPath>
+            <filter id="fSombra" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
           </defs>
-          <ellipse cx="130" cy="355" rx="96" ry="13" fill="#000" opacity=".45" filter="url(#fSombra)"/>
-          <circle class="anillo" cx="130" cy="195" r="130" fill="none" stroke="#34e3a1" stroke-width="3"/>
-          <g class="estela"><line x1="100" y1="344" x2="100" y2="364"/><line x1="130" y1="350" x2="130" y2="372"/><line x1="160" y1="344" x2="160" y2="364"/></g>
-          <g class="estelaF"><line x1="100" y1="22" x2="100" y2="4"/><line x1="130" y1="16" x2="130" y2="-2"/><line x1="160" y1="22" x2="160" y2="4"/></g>
-          <path class="haz" d="M76 34 L46 -40 L118 -40 L96 34 Z M164 34 L142 -40 L214 -40 L184 34 Z" fill="url(#gHaz)"/>
-          <path class="peligro" d="M62 30 Q130 -18 198 30" fill="none" stroke="#ff5f73" stroke-width="6" stroke-linecap="round"/>
-          <path class="peligro" d="M80 14 Q130 -16 180 14" fill="none" stroke="#ff5f73" stroke-width="3" stroke-linecap="round" opacity=".6"/>
-          <g class="flecha izq"><path d="M36 190 Q20 120 70 70" fill="none" stroke="#5ad8ff" stroke-width="4" stroke-linecap="round"/><path d="M58 64 L74 66 L68 82" fill="none" stroke="#5ad8ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
-          <g class="flecha der"><path d="M224 190 Q240 120 190 70" fill="none" stroke="#5ad8ff" stroke-width="4" stroke-linecap="round"/><path d="M202 64 L186 66 L192 82" fill="none" stroke="#5ad8ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
-          <g id="cocheG">
-            <rect x="52" y="104" width="156" height="10" rx="5" fill="#0c1220"/>
-            <rect x="52" y="270" width="156" height="10" rx="5" fill="#0c1220"/>
-            <g class="rueda" data-lado="izq" transform="translate(52,109)"><rect x="-17" y="-37" width="34" height="74" rx="10" fill="#0a0e15" stroke="rgba(255,255,255,.18)"/><g clip-path="url(#clipRueda)"><g class="banda"></g></g></g>
-            <g class="rueda" data-lado="der" transform="translate(208,109)"><rect x="-17" y="-37" width="34" height="74" rx="10" fill="#0a0e15" stroke="rgba(255,255,255,.18)"/><g clip-path="url(#clipRueda)"><g class="banda"></g></g></g>
-            <g class="rueda" data-lado="izq" transform="translate(52,275)"><rect x="-17" y="-37" width="34" height="74" rx="10" fill="#0a0e15" stroke="rgba(255,255,255,.18)"/><g clip-path="url(#clipRueda)"><g class="banda"></g></g></g>
-            <g class="rueda" data-lado="der" transform="translate(208,275)"><rect x="-17" y="-37" width="34" height="74" rx="10" fill="#0a0e15" stroke="rgba(255,255,255,.18)"/><g clip-path="url(#clipRueda)"><g class="banda"></g></g></g>
-            <rect id="cuerpo" x="70" y="28" width="120" height="314" rx="40" fill="url(#gCuerpo)" stroke="rgba(255,255,255,.5)" stroke-width="1.6"/>
-            <rect x="78" y="36" width="104" height="298" rx="34" fill="none" stroke="rgba(255,255,255,.12)"/>
-            <path d="M84 40 Q130 26 176 40" fill="none" stroke="url(#gBrillo)" stroke-width="3" stroke-linecap="round"/>
-            <path d="M86 118 Q130 96 174 118 L166 160 Q130 150 94 160 Z" fill="url(#gVidrio)" stroke="rgba(255,255,255,.35)"/>
-            <path d="M96 116 Q120 106 140 106" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="2" stroke-linecap="round"/>
-            <rect x="90" y="170" width="80" height="112" rx="18" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.18)"/>
-            <g id="lidar" transform="translate(130,226)">
-              <circle r="25" fill="#0b1322" stroke="rgba(255,255,255,.4)"/>
-              <g class="barrido"><path d="M0 0 L0 -24 A24 24 0 0 1 17 -17 Z" fill="url(#gBarrido)"/><line x1="0" y1="0" x2="0" y2="-24" stroke="#5ad8ff" stroke-width="2"/></g>
-              <circle r="7" fill="#1b2a44" stroke="rgba(255,255,255,.5)"/>
-            </g>
-            <text x="130" y="306" text-anchor="middle" font="700 11px system-ui" font-size="11" font-weight="800" fill="rgba(255,255,255,.55)" letter-spacing="2">4WD</text>
-            <g transform="translate(130,52)"><rect x="-15" y="-8" width="30" height="16" rx="6" fill="#0b1322" stroke="rgba(255,255,255,.35)"/><circle id="lente" r="4.5"/></g>
-            <ellipse class="faro" cx="88" cy="36" rx="11" ry="6" fill="#fff4c2" style="filter:drop-shadow(0 0 6px #fff4c2)"/>
-            <ellipse class="faro" cx="172" cy="36" rx="11" ry="6" fill="#fff4c2" style="filter:drop-shadow(0 0 6px #fff4c2)"/>
-            <rect class="freno" x="78" y="330" width="26" height="8" rx="4"/>
-            <rect class="freno" x="156" y="330" width="26" height="8" rx="4"/>
+          <!-- suelo que corre bajo el carro cuando avanza -->
+          <g class="suelo" stroke="#e3e3e7" stroke-width="1.5">
+            <line x1="0" y1="-32" x2="260" y2="-32"/><line x1="0" y1="0" x2="260" y2="0"/><line x1="0" y1="32" x2="260" y2="32"/><line x1="0" y1="64" x2="260" y2="64"/>
+            <line x1="0" y1="96" x2="260" y2="96"/><line x1="0" y1="128" x2="260" y2="128"/><line x1="0" y1="160" x2="260" y2="160"/><line x1="0" y1="192" x2="260" y2="192"/>
+            <line x1="0" y1="224" x2="260" y2="224"/><line x1="0" y1="256" x2="260" y2="256"/><line x1="0" y1="288" x2="260" y2="288"/><line x1="0" y1="320" x2="260" y2="320"/>
+            <line x1="0" y1="352" x2="260" y2="352"/><line x1="0" y1="384" x2="260" y2="384"/>
           </g>
-          <g class="etiquetaManual" transform="translate(130,196)"><rect x="-30" y="-12" width="60" height="24" rx="12" fill="rgba(90,216,255,.85)"/><text y="4.5" text-anchor="middle" font-size="12" font-weight="800" fill="#03121c">🎮 MANUAL</text></g>
+          <ellipse cx="130" cy="200" rx="92" ry="170" fill="#000" opacity=".10" filter="url(#fSombra)"/>
+          <circle class="anillo" cx="130" cy="190" r="125" fill="none" stroke="#1d1d1f" stroke-width="2"/>
+          <path class="haz" d="M78 30 L52 -10 L118 -10 L98 30 Z M162 30 L142 -10 L208 -10 L182 30 Z" fill="url(#gHaz)"/>
+          <path class="peligro" d="M66 22 Q130 -16 194 22" fill="none" stroke="#ff3b30" stroke-width="4" stroke-linecap="round"/>
+          <g class="flecha izq" fill="none" stroke="#1d1d1f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M30 196 Q16 130 62 84"/><path d="M50 80 L64 82 L60 96"/></g>
+          <g class="flecha der" fill="none" stroke="#1d1d1f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M230 196 Q244 130 198 84"/><path d="M210 80 L196 82 L200 96"/></g>
+          <g id="cocheG">
+            <rect x="54" y="105" width="152" height="8" rx="4" fill="#48484a"/>
+            <rect x="54" y="271" width="152" height="8" rx="4" fill="#48484a"/>
+            <g class="rueda" data-lado="izq" transform="translate(54,109)"><rect x="-16" y="-36" width="32" height="72" rx="9" fill="#1d1d1f"/><g clip-path="url(#clipRueda)"><g class="banda"></g></g></g>
+            <g class="rueda" data-lado="der" transform="translate(206,109)"><rect x="-16" y="-36" width="32" height="72" rx="9" fill="#1d1d1f"/><g clip-path="url(#clipRueda)"><g class="banda"></g></g></g>
+            <g class="rueda" data-lado="izq" transform="translate(54,275)"><rect x="-16" y="-36" width="32" height="72" rx="9" fill="#1d1d1f"/><g clip-path="url(#clipRueda)"><g class="banda"></g></g></g>
+            <g class="rueda" data-lado="der" transform="translate(206,275)"><rect x="-16" y="-36" width="32" height="72" rx="9" fill="#1d1d1f"/><g clip-path="url(#clipRueda)"><g class="banda"></g></g></g>
+            <rect id="cuerpo" x="72" y="26" width="116" height="318" rx="40" fill="url(#gCuerpo)" stroke="#c7c7cc" stroke-width="1.2"/>
+            <path d="M88 118 Q130 98 172 118 L165 156 Q130 147 95 156 Z" fill="#2c2c2e"/>
+            <path d="M98 115 Q118 106 136 105" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2" stroke-linecap="round"/>
+            <rect x="92" y="170" width="76" height="112" rx="16" fill="#f2f2f4" stroke="#e0e0e5"/>
+            <g transform="translate(130,226)">
+              <circle r="24" fill="#2c2c2e"/>
+              <g class="barrido"><path d="M0 0 L0 -23 A23 23 0 0 1 16 -16 Z" fill="url(#gBarrido)"/></g>
+              <circle r="7" fill="#48484a" stroke="#636366"/>
+            </g>
+            <text x="130" y="310" text-anchor="middle" font-size="10" font-weight="700" fill="#a1a1a6" letter-spacing="2.5">4WD</text>
+            <g transform="translate(130,50)"><rect x="-14" y="-7" width="28" height="14" rx="5" fill="#2c2c2e"/><circle id="lente" r="4"/></g>
+            <ellipse class="faro" cx="90" cy="33" rx="10" ry="5" stroke="#c7c7cc" stroke-width=".8"/>
+            <ellipse class="faro" cx="170" cy="33" rx="10" ry="5" stroke="#c7c7cc" stroke-width=".8"/>
+            <rect class="freno" x="80" y="333" width="24" height="6" rx="3"/>
+            <rect class="freno" x="156" y="333" width="24" height="6" rx="3"/>
+          </g>
+          <g class="etiquetaManual" transform="translate(130,190)"><rect x="-30" y="-11" width="60" height="22" rx="11" fill="#1d1d1f"/><text y="4" text-anchor="middle" font-size="10" font-weight="700" fill="#fff" letter-spacing="1">MANUAL</text></g>
         </svg>
       </div>
       <div class="estadoCarro">
@@ -310,8 +323,8 @@ main{display:grid;gap:16px;padding:16px 14px 40px;grid-template-columns:repeat(1
         <p id="carDetalle">Esperando datos del carro…</p>
         <div class="sensores" id="carSensores"></div>
         <div class="ruedas">
-          <div class="rueda"><span>Izq.</span><div class="barra"><i id="bIzq"></i></div><b id="vIzq">0</b></div>
-          <div class="rueda"><span>Der.</span><div class="barra"><i id="bDer"></i></div><b id="vDer">0</b></div>
+          <div class="rueda"><span>Izquierda</span><div class="barra"><i id="bIzq"></i></div><b id="vIzq" class="num">0</b></div>
+          <div class="rueda"><span>Derecha</span><div class="barra"><i id="bDer"></i></div><b id="vDer" class="num">0</b></div>
         </div>
       </div>
     </div>
@@ -319,132 +332,135 @@ main{display:grid;gap:16px;padding:16px 14px 40px;grid-template-columns:repeat(1
 
   <!-- ===== misión ===== -->
   <section class="tarjeta vidrio c7">
-    <h2>Misión <span class="der" id="estadoMision"></span></h2>
+    <div class="cab"><h2>Misión</h2><div class="der" id="estadoMision"></div></div>
     <div class="fila">
-      <input id="frase" class="campo" placeholder="Ej.: tengo sed · ve a la mochila y luego al computador · busca una taza" maxlength="500">
-      <button class="boton ir" id="ir" type="button">▶ IR</button>
+      <input id="frase" class="campo" placeholder="Ej.: tengo sed · ve a la mochila y luego al computador" maxlength="500">
+      <button class="boton" id="ir" type="button">Iniciar</button>
     </div>
     <div class="chips" id="chips"></div>
     <div class="ruta" id="ruta"></div>
-    <div class="datos">
-      <div class="dato"><b>Buscando</b><span id="mLugar">—</span></div>
-      <div class="dato"><b>Acción</b><span id="mAccion">—</span></div>
-      <div class="dato"><b>Rumbo</b><span id="mRumbo">—</span></div>
-      <div class="dato"><b>Distancia</b><span id="mDistancia">—</span></div>
-      <div class="dato"><b>Decide</b><span id="mFuente">—</span></div>
+    <div class="stats">
+      <div class="stat"><b>Buscando</b><span id="mLugar">—</span></div>
+      <div class="stat"><b>Acción</b><span id="mAccion">—</span></div>
+      <div class="stat"><b>Rumbo</b><span id="mRumbo" class="num">—</span></div>
+      <div class="stat"><b>Distancia</b><span id="mDistancia" class="num">—</span></div>
+      <div class="stat"><b>Decide</b><span id="mFuente">—</span></div>
     </div>
     <div class="mensaje" id="mensaje"></div>
   </section>
 
   <!-- ===== mando ===== -->
-  <section class="tarjeta vidrio c12" id="tarjetaMando">
-    <h2>Mando PS4 · manejo manual <span class="der fila">
-      <span id="mandoEstado" class="pastilla"><i></i><span>Conecta el control</span></span>
-      <button class="boton sec" id="mandoActivar" type="button">Activar manual</button></span></h2>
+  <section class="tarjeta vidrio c12">
+    <div class="cab"><h2>Mando PS4</h2><span class="sub">Manejo manual · el modo autónomo no cambia</span>
+      <div class="der"><span id="mandoEstado" class="estado"><i></i><span>Conecta el control</span></span>
+      <button class="boton sec" id="mandoActivar" type="button">Activar manual</button></div></div>
     <div class="mandoGrid">
       <div class="control apagado" id="control">
-        <svg viewBox="0 0 520 340" aria-label="Mando PS4">
+        <svg viewBox="0 0 600 420" aria-label="Mando DualShock 4">
           <defs>
-            <linearGradient id="gMando" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#fff" stop-opacity=".24"/><stop offset=".55" stop-color="#9fb8ff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".14"/>
+            <linearGradient id="gDs4" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#f4f4f6"/><stop offset="1" stop-color="#e6e6ea"/>
             </linearGradient>
-            <radialGradient id="gCap" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#5b6b88"/><stop offset="1" stop-color="#151c2b"/></radialGradient>
-            <clipPath id="clipL2"><rect x="98" y="8" width="74" height="42" rx="15"/></clipPath>
-            <clipPath id="clipR2"><rect x="348" y="8" width="74" height="42" rx="15"/></clipPath>
+            <radialGradient id="gCap" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#5a5a5e"/><stop offset="1" stop-color="#1d1d1f"/></radialGradient>
+            <clipPath id="clipL2"><rect x="96" y="16" width="100" height="44" rx="18"/></clipPath>
+            <clipPath id="clipR2"><rect x="404" y="16" width="100" height="44" rx="18"/></clipPath>
+            <filter id="fMando" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-opacity=".12"/></filter>
           </defs>
-          <!-- gatillos -->
-          <rect class="gatFondo" x="98" y="8" width="74" height="42" rx="15"/>
-          <rect id="fL2" clip-path="url(#clipL2)" x="98" y="50" width="74" height="0" fill="#ffbd5a"/>
-          <text class="rotulo" x="135" y="34">L2</text>
-          <rect class="gatFondo" x="348" y="8" width="74" height="42" rx="15"/>
-          <rect id="fR2" clip-path="url(#clipR2)" x="348" y="50" width="74" height="0" fill="#34e3a1"/>
-          <text class="rotulo" x="385" y="34">R2</text>
-          <!-- bumpers -->
-          <rect id="bL1" class="tecla" x="92" y="54" width="90" height="18" rx="9"/><text class="rotulo chico" x="137" y="66">L1</text>
-          <rect id="bR1" class="tecla" x="338" y="54" width="90" height="18" rx="9"/><text class="rotulo chico" x="383" y="66">R1</text>
+          <!-- L2 / R2: se llenan según la presión -->
+          <rect class="gat" x="96" y="16" width="100" height="44" rx="18"/>
+          <rect id="fL2" class="gatNivel" clip-path="url(#clipL2)" x="96" y="60" width="100" height="0"/>
+          <text class="rotBlanco" x="146" y="36">L2</text>
+          <rect class="gat" x="404" y="16" width="100" height="44" rx="18"/>
+          <rect id="fR2" class="gatNivel" clip-path="url(#clipR2)" x="404" y="60" width="100" height="0"/>
+          <text class="rotBlanco" x="454" y="36">R2</text>
+          <!-- L1 / R1 -->
+          <g id="bL1" class="tecla"><path class="forma" d="M88 92 Q92 70 124 68 L182 66 Q200 66 204 80 L206 92 Z"/><text class="txt" x="150" y="84">L1</text></g>
+          <g id="bR1" class="tecla"><path class="forma" d="M512 92 Q508 70 476 68 L418 66 Q400 66 396 80 L394 92 Z"/><text class="txt" x="450" y="84">R1</text></g>
           <!-- cuerpo -->
-          <path class="cuerpoMando" d="M140 76 C170 66 350 66 380 76 L425 94 C462 110 492 190 500 258 C506 308 486 330 458 326 C436 322 420 300 402 274 C392 260 380 252 364 252 L156 252 C140 252 128 260 118 274 C100 300 84 322 62 326 C34 330 14 308 20 258 C28 190 58 110 95 94 Z"/>
-          <path d="M150 82 C200 74 320 74 370 82" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="2" stroke-linecap="round"/>
-          <!-- luz y touchpad -->
-          <rect id="luz" x="205" y="72" width="110" height="5" rx="2.5" fill="#3a4152"/>
-          <rect id="bPad" class="tecla" x="196" y="82" width="128" height="76" rx="14"/>
+          <path class="ds4" filter="url(#fMando)" d="M150 90 C210 82 390 82 450 90 C500 98 530 120 542 160 C558 215 574 290 574 336 C574 376 550 394 520 390 C492 386 476 366 464 342 C452 318 432 306 404 306 L196 306 C168 306 148 318 136 342 C124 366 108 386 80 390 C50 394 26 376 26 336 C26 290 42 215 58 160 C70 120 100 98 150 90 Z"/>
+          <!-- barra de luz y touchpad -->
+          <rect id="luz" x="236" y="88" width="128" height="4" rx="2" fill="#d1d1d6"/>
+          <g id="bPad" class="tecla"><path class="forma" d="M222 98 L378 98 L378 180 Q378 200 358 200 L242 200 Q222 200 222 180 Z" style="fill:#f7f7f9"/></g>
           <!-- share / options -->
-          <rect id="bShare" class="tecla" x="168" y="86" width="12" height="26" rx="6"/><text class="rotulo chico" x="174" y="126">SHARE</text>
-          <rect id="bOpt" class="tecla" x="340" y="86" width="12" height="26" rx="6"/><text class="rotulo chico" x="346" y="126">OPTIONS</text>
-          <!-- cruceta -->
-          <circle cx="118" cy="150" r="44" fill="rgba(0,0,0,.18)"/>
-          <rect id="dUp" class="tecla" x="106" y="112" width="24" height="28" rx="6"/><path class="simbolo" d="M112 130 L118 122 L124 130" stroke="rgba(255,255,255,.7)"/>
-          <rect id="dDown" class="tecla" x="106" y="160" width="24" height="28" rx="6"/><path class="simbolo" d="M112 170 L118 178 L124 170" stroke="rgba(255,255,255,.7)"/>
-          <rect id="dLeft" class="tecla" x="80" y="138" width="28" height="24" rx="6"/><path class="simbolo" d="M98 144 L90 150 L98 156" stroke="rgba(255,255,255,.7)"/>
-          <rect id="dRight" class="tecla" x="128" y="138" width="28" height="24" rx="6"/><path class="simbolo" d="M138 144 L146 150 L138 156" stroke="rgba(255,255,255,.7)"/>
+          <g id="bShare" class="tecla"><rect class="forma" x="198" y="102" width="9" height="24" rx="4.5"/></g><text class="rot" x="202" y="142" style="font-size:8px">SHARE</text>
+          <g id="bOpt" class="tecla"><rect class="forma" x="393" y="102" width="9" height="24" rx="4.5"/></g><text class="rot" x="398" y="142" style="font-size:8px">OPTIONS</text>
+          <!-- cruceta: 4 flechas separadas como en el DS4 -->
+          <circle cx="140" cy="172" r="48" fill="rgba(0,0,0,.035)"/>
+          <g id="dUp" class="tecla"><path class="forma" d="M128 128 L152 128 L152 150 L140 162 L128 150 Z"/><path class="simbolo" d="M135 143 L140 137 L145 143"/></g>
+          <g id="dDown" class="tecla"><path class="forma" d="M128 216 L152 216 L152 194 L140 182 L128 194 Z"/><path class="simbolo" d="M135 201 L140 207 L145 201"/></g>
+          <g id="dLeft" class="tecla"><path class="forma" d="M96 160 L96 184 L118 184 L130 172 L118 160 Z"/><path class="simbolo" d="M111 167 L105 172 L111 177"/></g>
+          <g id="dRight" class="tecla"><path class="forma" d="M184 160 L184 184 L162 184 L150 172 L162 160 Z"/><path class="simbolo" d="M169 167 L175 172 L169 177"/></g>
           <!-- botones de acción -->
-          <circle cx="402" cy="150" r="46" fill="rgba(0,0,0,.18)"/>
-          <circle id="bTri" class="tecla" style="--c:rgba(64,224,176,.75)" cx="402" cy="118" r="16"/><path class="simbolo" stroke="#40e0b0" d="M402 110 L410 124 L394 124 Z"/>
-          <circle id="bCirc" class="tecla" style="--c:rgba(255,107,129,.75)" cx="434" cy="150" r="16"/><circle class="simbolo" stroke="#ff6b81" cx="434" cy="150" r="7.5"/>
-          <circle id="bX" class="tecla" style="--c:rgba(122,167,255,.8)" cx="402" cy="182" r="16"/><path class="simbolo" stroke="#7aa7ff" d="M395 175 L409 189 M409 175 L395 189"/>
-          <circle id="bCuad" class="tecla" style="--c:rgba(247,143,214,.75)" cx="370" cy="150" r="16"/><rect class="simbolo" stroke="#f78fd6" x="363.5" y="143.5" width="13" height="13" rx="1.5"/>
+          <circle cx="460" cy="172" r="50" fill="rgba(0,0,0,.035)"/>
+          <g id="bTri" class="tecla"><circle class="forma" cx="460" cy="134" r="16"/><path class="simbolo" d="M460 126 L467.5 139 L452.5 139 Z"/></g>
+          <g id="bCirc" class="tecla"><circle class="forma" cx="498" cy="172" r="16"/><circle class="simbolo" cx="498" cy="172" r="7"/></g>
+          <g id="bX" class="tecla"><circle class="forma" cx="460" cy="210" r="16"/><path class="simbolo" d="M454 204 L466 216 M466 204 L454 216"/></g>
+          <g id="bCuad" class="tecla"><circle class="forma" cx="422" cy="172" r="16"/><rect class="simbolo" x="416" y="166" width="12" height="12" rx="1"/></g>
+          <!-- altavoz -->
+          <g fill="#c7c7cc"><circle cx="291" cy="220" r="1.5"/><circle cx="297" cy="220" r="1.5"/><circle cx="303" cy="220" r="1.5"/><circle cx="309" cy="220" r="1.5"/><circle cx="294" cy="226" r="1.5"/><circle cx="300" cy="226" r="1.5"/><circle cx="306" cy="226" r="1.5"/></g>
           <!-- joysticks -->
-          <circle class="base" cx="192" cy="212" r="33"/>
-          <g id="capL" class="capG"><circle class="cap" cx="192" cy="212" r="23"/><circle cx="192" cy="212" r="15" fill="none" stroke="rgba(255,255,255,.18)"/></g>
-          <circle class="base" cx="328" cy="212" r="33"/>
-          <g id="capR" class="capG"><circle class="cap" cx="328" cy="212" r="23"/><circle cx="328" cy="212" r="15" fill="none" stroke="rgba(255,255,255,.18)"/></g>
+          <circle class="pozo" cx="232" cy="258" r="33"/>
+          <g id="capL" class="capG"><circle class="cap" cx="232" cy="258" r="23"/><circle class="aro" cx="232" cy="258" r="16"/></g>
+          <circle class="pozo" cx="368" cy="258" r="33"/>
+          <g id="capR" class="capG"><circle class="cap" cx="368" cy="258" r="23"/><circle class="aro" cx="368" cy="258" r="16"/></g>
           <!-- PS -->
-          <circle id="bPS" class="tecla" cx="260" cy="220" r="11"/><text class="rotulo chico" x="260" y="223">PS</text>
-          <g fill="rgba(255,255,255,.25)"><circle cx="250" cy="176" r="1.6"/><circle cx="256" cy="176" r="1.6"/><circle cx="262" cy="176" r="1.6"/><circle cx="268" cy="176" r="1.6"/><circle cx="253" cy="182" r="1.6"/><circle cx="259" cy="182" r="1.6"/><circle cx="265" cy="182" r="1.6"/></g>
-          <text id="sinControl" class="rotulo" x="260" y="300">Empareja el control por Bluetooth (SHARE + PS) y pulsa un botón</text>
+          <g id="bPS" class="tecla"><circle class="forma" cx="300" cy="272" r="11"/><text class="txt" x="300" y="275" style="font-size:8px">PS</text></g>
+          <text id="sinControl" class="rot" x="300" y="414" style="font-size:11px;letter-spacing:0;font-weight:500">Empareja el control por Bluetooth (SHARE + PS) y pulsa cualquier botón</text>
         </svg>
         <div class="ultimo" id="ultimo"></div>
       </div>
       <div class="ladoMando">
-        <div class="medidor"><b>R2</b><div class="pista"><i id="gR2"></i></div><span id="tR2">0%</span></div>
-        <div class="medidor"><b>L2</b><div class="pista rev"><i id="gL2"></i></div><span id="tL2">0%</span></div>
-        <div class="medidor"><b>Giro</b><div class="pista giro"><i id="gGiro"></i></div><span id="tGiro">—</span></div>
-        <div><div class="nota" style="margin-bottom:6px">Velocidad máxima (□ cambia)</div><div class="niveles" id="niveles"></div></div>
-        <div class="botones" id="botones"></div>
+        <div>
+          <div class="medidor"><b>R2</b><div class="pista"><i id="gR2"></i></div><span id="tR2" class="num">0%</span></div>
+          <div class="medidor" style="margin-top:10px"><b>L2</b><div class="pista rev"><i id="gL2"></i></div><span id="tL2" class="num">0%</span></div>
+          <div class="medidor" style="margin-top:10px"><b>Giro</b><div class="pista"><i id="gGiro"></i></div><span id="tGiro">—</span></div>
+        </div>
+        <div><div class="rotulo">Velocidad máxima · □ cambia</div><div class="seg" id="niveles"></div></div>
+        <div><div class="rotulo">Botones</div><div class="botones" id="botones"></div></div>
       </div>
     </div>
   </section>
 
-  <!-- ===== visión y radar ===== -->
+  <!-- ===== cámara y radar ===== -->
   <section class="tarjeta vidrio c7">
-    <h2>Visión · cámara ESP32-S3 <span class="der fila">
-      <input id="objMirar" class="campo" style="min-width:120px;padding:7px 12px;border-radius:12px" placeholder="objeto" maxlength="40">
-      <button class="boton sec" id="mirar" type="button">Detectar sin moverse</button></span></h2>
-    <div class="lienzo"><canvas id="camara" width="800" height="600"></canvas><div class="vacio" id="camVacia">Aún no hay foto. Inicia una misión o pulsa «Detectar sin moverse».</div></div>
+    <div class="cab"><h2>Cámara</h2><span class="sub">ESP32-S3</span>
+      <div class="der"><input id="objMirar" class="campo chico" placeholder="Objeto" maxlength="40">
+      <button class="boton sec" id="mirar" type="button">Detectar sin moverse</button></div></div>
+    <div class="lienzo foto"><canvas id="camara" width="800" height="600"></canvas>
+      <div class="vacio" id="camVacia"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.5"/></svg>
+        Aún no hay foto.<br>Inicia una misión o pulsa «Detectar sin moverse».</div></div>
     <div class="leyenda" id="camInfo"></div>
   </section>
 
   <section class="tarjeta vidrio c5">
-    <h2>LiDAR · radar en vivo <span class="der fila" id="escalas">
-      <button class="chip" data-escala="1000" type="button">1 m</button>
-      <button class="chip" data-escala="2000" type="button">2 m</button>
-      <button class="chip" data-escala="4000" type="button">4 m</button></span></h2>
+    <div class="cab"><h2>LiDAR</h2><span class="sub">Radar en vivo</span>
+      <div class="der"><div class="seg" id="escalas">
+        <button data-escala="1000" type="button">1 m</button><button data-escala="2000" type="button">2 m</button><button data-escala="4000" type="button">4 m</button></div></div></div>
     <div class="lienzo"><canvas id="radar" width="600" height="600"></canvas></div>
     <div class="leyenda">
-      <span><i style="background:var(--mal)"></i>muy cerca</span><span><i style="background:var(--aviso)"></i>&lt; 60 cm</span>
-      <span><i style="background:var(--acento)"></i>libre</span><span><i style="background:var(--objetivo)"></i>objetivo</span>
-      <span><i style="background:#6b7f95"></i>cámara</span>
+      <span><i style="background:#ff3b30"></i>Muy cerca</span><span><i style="background:#636366"></i>Menos de 60 cm</span>
+      <span><i style="background:#c7c7cc"></i>Libre</span><span><i style="background:#1d1d1f;box-shadow:0 0 0 2px #fff,0 0 0 3px #1d1d1f"></i>Objetivo</span>
     </div>
   </section>
 
   <!-- ===== servicios y telemetría ===== -->
   <section class="tarjeta vidrio c8">
-    <h2>Microservicios <span class="der" id="servResumen"></span></h2>
+    <div class="cab"><h2>Microservicios</h2><span class="sub" id="servResumen"></span></div>
     <div class="servicios" id="servicios"></div>
   </section>
 
   <section class="tarjeta vidrio c4">
-    <h2>Telemetría</h2>
+    <div class="cab"><h2>Telemetría</h2></div>
     <div class="tele" id="tele"></div>
   </section>
 
   <section class="tarjeta vidrio c12">
-    <h2>Decisiones <span class="der"><button class="boton sec" id="copiar" type="button">Copiar lista</button></span></h2>
-    <ul class="log" id="bitacora"><li><span></span><span>Sin decisiones todavía.</span></li></ul>
+    <div class="cab"><h2>Decisiones</h2><span class="sub">Lo más reciente arriba</span><div class="der"><button class="boton sec" id="copiar" type="button">Copiar lista</button></div></div>
+    <ul class="log" id="bitacora"><li class="vacia">Sin decisiones todavía.</li></ul>
   </section>
 </main>
 
-<div class="toast vidrio" id="toast"></div>
+<div class="toast" id="toast"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -461,13 +477,14 @@ async function gql(query, variables){
   if (d.errors && d.errors.length) throw new Error(d.errors.map(e => e.message).join('; '));
   return d.data;
 }
-function pastilla(el, clase, texto){ el.className = 'pastilla ' + clase; el.querySelector('span').textContent = texto; }
+function pastilla(el, clase, texto){ el.className = 'estado ' + clase; el.querySelector('span').textContent = texto; }
+const pastillaHtml = (clase, texto) => `<span class="estado ${clase}"><i></i><span>${esc(texto)}</span></span>`;
 let temporizadorAviso = 0;
 function aviso(texto){
   $('mensaje').textContent = texto || '';
   if (!texto) return;
   const t = $('toast'); t.textContent = texto; t.classList.add('ver');
-  clearTimeout(temporizadorAviso); temporizadorAviso = setTimeout(() => t.classList.remove('ver'), 3800);
+  clearTimeout(temporizadorAviso); temporizadorAviso = setTimeout(() => t.classList.remove('ver'), 3500);
 }
 function esc(t){ return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
@@ -477,7 +494,7 @@ async function salud(){
     const {salud} = await gql('query{ salud{ listo servicios{ nombre sano detalle } } }');
     const pos = (n) => { const i = ORDEN.indexOf(n); return i < 0 ? 99 : i; };
     const lista = [...salud.servicios].sort((a,b) => pos(a.nombre) - pos(b.nombre));
-    $('servicios').innerHTML = lista.map(s => `<div class="serv ${s.sano?'':'mal'}"><i></i><div><b>${esc(s.nombre)}</b><small>${esc(s.detalle)}</small></div><span class="donde ${AWS.has(s.nombre)?'aws':'victus'}">${AWS.has(s.nombre)?'AWS':'Victus'}</span></div>`).join('');
+    $('servicios').innerHTML = lista.map(s => `<div class="serv ${s.sano?'':'mal'}"><i></i><div><b>${esc(s.nombre)}</b><small>${esc(s.detalle)}</small></div><span class="donde">${AWS.has(s.nombre)?'AWS':'Victus'}</span></div>`).join('');
     const caidos = lista.filter(s => !s.sano).map(s => s.nombre);
     $('servResumen').textContent = caidos.length ? 'Apagados: ' + caidos.join(', ') : lista.length + ' en línea';
     pastilla($('global'), salud.listo ? 'ok' : 'mal', salud.listo ? 'Todo listo' : 'Misión bloqueada');
@@ -489,19 +506,19 @@ async function salud(){
 }
 
 /* ---------- misión ---------- */
-const NOMBRE_ESTADO = {en_marcha:'en marcha', completa:'completa', detenida:'detenida', rechazada:'rechazada', manual:'manual', revisando:'revisando'};
+const NOMBRE_ESTADO = {en_marcha:'En marcha', completa:'Completa', detenida:'Detenida', rechazada:'Rechazada', manual:'Manual', revisando:'Revisando', quieto:'En espera'};
 async function mision(){
   try{
     const {mision:m} = await gql('query{ mision{ estado detalle nombres lugar accion bitacora{ estado detalle lugar accion } } }');
     ultimaMision = m;
     const clase = m.estado==='en_marcha'||m.estado==='revisando' ? 'aviso' : m.estado==='manual' ? 'azul' : m.estado==='completa' ? 'ok' : m.estado==='detenida'||m.estado==='rechazada' ? 'mal' : '';
-    $('estadoMision').innerHTML = `<span class="pastilla ${clase}"><i></i><span>${esc(NOMBRE_ESTADO[m.estado] || m.estado)} · ${esc(m.detalle)}</span></span>`;
+    $('estadoMision').innerHTML = pastillaHtml(clase, (NOMBRE_ESTADO[m.estado] || m.estado) + (m.detalle ? ' · ' + m.detalle : ''));
     $('mLugar').textContent = m.lugar || '—';
     $('mAccion').textContent = m.accion || '—';
     const actual = m.nombres.indexOf(m.lugar);
-    $('ruta').innerHTML = m.nombres.map((n,i) => { const c = m.estado==='completa'||i<actual ? 'hecho' : i===actual ? 'actual' : ''; return `<span class="paso ${c}">${c==='hecho'?'✓':i+1} · ${esc(n)}</span>`; }).join('');
+    $('ruta').innerHTML = m.nombres.map((n,i) => { const c = m.estado==='completa'||i<actual ? 'hecho' : i===actual ? 'actual' : ''; return `<span class="paso ${c}"><em>${c==='hecho'?'✓':i+1}</em>${esc(n)}</span>`; }).join('');
     const pasos = m.bitacora;
-    $('bitacora').innerHTML = pasos.length ? pasos.map((p,i) => `<li><span>${i+1}</span><span>${esc(p.estado)}</span><span>${esc(p.lugar||'-')} · ${esc(p.accion||'-')}</span><span>${esc(p.detalle)}</span></li>`).reverse().join('') : '<li><span></span><span>Sin decisiones todavía.</span></li>';
+    $('bitacora').innerHTML = pasos.length ? pasos.map((p,i) => `<li><span>${i+1}</span><span>${esc(p.estado)}</span><span>${esc(p.lugar||'-')} · ${esc(p.accion||'-')}</span><span>${esc(p.detalle)}</span></li>`).reverse().join('') : '<li class="vacia">Sin decisiones todavía.</li>';
     window.__pasos = pasos;
   }catch(e){}
   actualizarCarro();
@@ -520,7 +537,7 @@ async function percepcion(){
 }
 function mostrarVista(p){
   vista = p;
-  $('mRumbo').textContent = p.rumbo == null ? '—' : (Math.abs(p.rumbo).toFixed(0) + '° ' + (p.rumbo > 0 ? 'izquierda' : p.rumbo < 0 ? 'derecha' : 'al frente'));
+  $('mRumbo').textContent = p.rumbo == null ? '—' : (Math.abs(p.rumbo).toFixed(0) + '° ' + (p.rumbo > 0 ? 'izq.' : p.rumbo < 0 ? 'der.' : 'al frente'));
   $('mDistancia').textContent = p.distancia ? (p.distancia/10).toFixed(0) + ' cm' : '—';
   $('mFuente').textContent = p.fuente || '—';
   if (!p.imagen){ dibujarCamara(); return; }
@@ -528,37 +545,39 @@ function mostrarVista(p){
   img.onload = () => { foto = img; dibujarCamara(); };
   img.src = 'data:image/jpeg;base64,' + p.imagen;
 }
-function color(etiqueta, objetivo){
-  if (objetivo) return '#34e3a1';
-  const paleta = ['#5ad8ff','#ff5f73','#ffbd5a','#a78bfa','#ff8fab','#7ff5c6','#f9f871','#7bdff2'];
-  let h = 0; for (const c of etiqueta) h = (h*31 + c.charCodeAt(0)) >>> 0;
-  return paleta[h % paleta.length];
-}
 function cajaRedonda(g, x, y, w, h, r){ g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
 function dibujarCamara(){
   const cv = $('camara'), g = cv.getContext('2d');
   if (!foto || !vista) return;
   $('camVacia').style.display = 'none';
+  $('camara').parentElement.classList.add('conFoto');
   cv.width = foto.naturalWidth || 800; cv.height = foto.naturalHeight || 600;
   g.drawImage(foto, 0, 0, cv.width, cv.height);
-  const sx = cv.width/1000, sy = cv.height/1000, grosor = Math.max(2, cv.width/260);
-  g.font = `700 ${Math.round(cv.width/38)}px system-ui,Arial`;
-  for (const o of (vista.objetos||[]).slice().sort((a,b) => a.objetivo - b.objetivo)){
-    const c = color(o.etiqueta, o.objetivo), x = o.x1*sx, y = o.y1*sy, w = (o.x2-o.x1)*sx, h = (o.y2-o.y1)*sy;
-    g.save(); g.shadowColor = c; g.shadowBlur = o.objetivo ? 18 : 6;
-    g.lineWidth = o.objetivo ? grosor*1.8 : grosor; g.strokeStyle = c; cajaRedonda(g, x, y, w, h, 10); g.stroke(); g.restore();
-    const texto = (o.objetivo ? '★ ' : '') + o.etiqueta;
-    const tw = g.measureText(texto).width + 16, th = cv.width/28;
-    g.fillStyle = c; cajaRedonda(g, x, Math.max(0, y - th - 4), tw, th, th/2); g.fill();
-    g.fillStyle = '#04121c'; g.fillText(texto, x + 8, Math.max(th - 10, y - 12));
+  const sx = cv.width/1000, sy = cv.height/1000, grosor = Math.max(2, cv.width/320);
+  const fs = Math.round(cv.width/42), th = fs + 12, ocupadas = [];
+  g.font = `600 ${fs}px system-ui,Arial`;
+  // Las etiquetas no se tapan entre sí: si chocan, la siguiente baja.
+  const libre = (x, y, w) => !ocupadas.some(r => x < r.x + r.w && x + w > r.x && y < r.y + th && y + th > r.y);
+  for (const o of (vista.objetos||[]).slice().sort((a,b) => b.objetivo - a.objetivo)){
+    const x = o.x1*sx, y = o.y1*sy, w = (o.x2-o.x1)*sx, h = (o.y2-o.y1)*sy;
+    g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 6;
+    g.lineWidth = o.objetivo ? grosor*1.7 : grosor; g.strokeStyle = o.objetivo ? '#fff' : 'rgba(255,255,255,.65)';
+    if (!o.objetivo) g.setLineDash([grosor*4, grosor*3]);
+    cajaRedonda(g, x, y, w, h, 8); g.stroke(); g.restore();
+    const texto = (o.objetivo ? '★ ' : '') + o.etiqueta, tw = g.measureText(texto).width + 20;
+    let ly = y - th - 6 >= 0 ? y - th - 6 : y + 6, lx = Math.min(Math.max(0, x), cv.width - tw);
+    for (let n = 0; n < 12 && !libre(lx, ly, tw); n++) ly += th + 4;
+    ocupadas.push({x:lx, y:ly, w:tw});
+    g.fillStyle = o.objetivo ? '#fff' : 'rgba(29,29,31,.78)'; cajaRedonda(g, lx, ly, tw, th, th/2); g.fill();
+    g.fillStyle = o.objetivo ? '#1d1d1f' : '#fff'; g.textBaseline = 'middle'; g.fillText(texto, lx + 10, ly + th/2 + 1);
   }
-  g.strokeStyle = 'rgba(255,255,255,.3)'; g.setLineDash([8,8]); g.lineWidth = 1.5;
+  g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([6,8]); g.lineWidth = 1.2;
   [380, 620].forEach(v => { g.beginPath(); g.moveTo(v*sx, 0); g.lineTo(v*sx, cv.height); g.stroke(); });
   g.setLineDash([]);
   const objetivo = (vista.objetos||[]).find(o => o.objetivo);
-  $('camInfo').innerHTML = `<span>Objetivo: <b>${esc(vista.objetivo||'—')}</b></span>` +
-    `<span>${objetivo ? '<b style="color:var(--ok)">detectado</b>' : 'no visible'}</span>` +
-    `<span>${(vista.objetos||[]).length} objetos</span><span>Decisión: <b>${esc(vista.accion||'—')}</b> · ${esc(vista.motivo||'')}</span>`;
+  $('camInfo').innerHTML = `<span>Objetivo <b>${esc(vista.objetivo||'—')}</b></span>` +
+    `<span>${objetivo ? '<b>detectado</b>' : 'no visible'}</span>` +
+    `<span>${(vista.objetos||[]).length} objetos</span><span>Decisión <b>${esc(vista.accion||'—')}</b> · ${esc(vista.motivo||'')}</span>`;
 }
 
 /* ---------- telemetría + radar ---------- */
@@ -568,12 +587,14 @@ async function telemetria(){
     tele = t;
     pastilla($('carro'), !t.conectado ? 'mal' : t.moviendo ? 'aviso' : t.listo ? 'ok' : 'mal',
       !t.conectado ? 'Carro sin enlace' : t.moviendo ? 'Carro en marcha' : t.listo ? 'Carro listo' : 'Carro no listo');
-    const si = (v) => `<span class="${v?'ok':'mal'}">${v?'sí':'no'}</span>`;
+    const si = (v) => `<span class="${v?'si':'no'}">${v?'Sí':'No'}</span>`;
+    $('carVersion').textContent = t.version ? 'Firmware ' + t.version : '';
     $('tele').innerHTML = [
-      ['Versión', esc(t.version)], ['Mando PS4', si(t.mando)], ['Permiso', si(t.permisoMision)], ['En marcha', si(t.moviendo)],
-      ['Frente libre', si(t.frenteLibre)], ['Mínimo', t.distanciaMinima ? (t.distanciaMinima/10).toFixed(0)+' cm' : '—'],
-      ['Orden', esc(t.orden)], ['Cámara fps', t.fps.toFixed(1)], ['Última parada', esc(t.ultimaParada)],
-    ].map(([k,v]) => `<div class="dato"><b>${k}</b><span>${v}</span></div>`).join('');
+      ['Versión', `<span>${esc(t.version)}</span>`], ['Mando', si(t.mando)], ['Permiso', si(t.permisoMision)], ['En marcha', si(t.moviendo)],
+      ['Frente libre', si(t.frenteLibre)], ['Mínimo', `<span class="num">${t.distanciaMinima ? (t.distanciaMinima/10).toFixed(0)+' cm' : '—'}</span>`],
+      ['Orden', `<span>${esc(t.orden)}</span>`], ['Cámara', `<span class="num">${t.fps.toFixed(1)} fps</span>`],
+      ['Última parada', `<span title="${esc(t.ultimaParada)}">${esc(t.ultimaParada)}</span>`],
+    ].map(([k,v]) => `<div class="kv"><b>${k}</b>${v}</div>`).join('');
   }catch(e){ tele = null; pastilla($('carro'), 'mal', 'Sin telemetría'); }
   dibujarRadar();
   actualizarCarro();
@@ -582,48 +603,50 @@ function dibujarRadar(){
   const cv = $('radar'), g = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W/2, cy = H*0.62;
   const px = (H*0.58) / escala;
   g.clearRect(0,0,W,H);
-  const fondo = g.createRadialGradient(cx, cy, 10, cx, cy, W*0.8);
-  fondo.addColorStop(0, 'rgba(30,60,110,.55)'); fondo.addColorStop(1, 'rgba(4,10,22,.2)');
-  g.fillStyle = fondo; g.fillRect(0,0,W,H);
+  g.fillStyle = '#fafafa'; g.fillRect(0,0,W,H);
   const punto = (ang, d) => { const r = ang*Math.PI/180; return [cx - Math.sin(r)*d*px, cy - Math.cos(r)*d*px]; };
-  g.strokeStyle = 'rgba(160,200,255,.16)'; g.fillStyle = 'rgba(200,220,255,.5)'; g.font = '13px system-ui'; g.lineWidth = 1;
+  g.strokeStyle = '#e5e5ea'; g.fillStyle = '#a1a1a6'; g.font = '500 13px system-ui'; g.lineWidth = 1;
   const paso = escala <= 1000 ? 250 : escala <= 2000 ? 500 : 1000;
-  for (let d = paso; d <= escala*1.4; d += paso){ g.beginPath(); g.arc(cx, cy, d*px, 0, Math.PI*2); g.stroke(); g.fillText((d/1000)+' m', cx + 4, cy - d*px - 3); }
+  for (let d = paso; d <= escala*1.4; d += paso){ g.beginPath(); g.arc(cx, cy, d*px, 0, Math.PI*2); g.stroke(); g.fillText((d/1000)+' m', cx + 5, cy - d*px - 4); }
+  g.beginPath(); g.moveTo(0, cy); g.lineTo(W, cy); g.moveTo(cx, 0); g.lineTo(cx, H); g.stroke();
   const campo = 30;
-  g.fillStyle = 'rgba(160,180,210,.1)'; g.beginPath(); g.moveTo(cx, cy);
+  g.fillStyle = 'rgba(0,0,0,.035)'; g.beginPath(); g.moveTo(cx, cy);
   g.arc(cx, cy, escala*1.5*px, -Math.PI/2 - campo*Math.PI/180, -Math.PI/2 + campo*Math.PI/180); g.closePath(); g.fill();
   const radio = (tele && tele.radio) || 150;
   const celdas = (tele && tele.celdas) || [];
   for (const c of celdas){
     if (!c.distancia) continue;
-    const col = c.distancia < radio + 80 ? '#ff5f73' : c.distancia < 600 ? '#ffbd5a' : '#5ad8ff';
+    const col = c.distancia < radio + 80 ? '#ff3b30' : c.distancia < 600 ? '#636366' : '#c7c7cc';
     const a0 = (c.angulo - 5)*Math.PI/180, a1 = (c.angulo + 5)*Math.PI/180, r = Math.min(c.distancia, escala*1.5)*px;
-    g.fillStyle = col + '2e'; g.beginPath(); g.moveTo(cx, cy);
+    g.fillStyle = col + '1f'; g.beginPath(); g.moveTo(cx, cy);
     g.arc(cx, cy, r, -Math.PI/2 - a1, -Math.PI/2 - a0); g.closePath(); g.fill();
-    g.save(); g.shadowColor = col; g.shadowBlur = 10;
-    g.strokeStyle = col; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, r, -Math.PI/2 - a1, -Math.PI/2 - a0); g.stroke(); g.restore();
+    g.strokeStyle = col; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy, r, -Math.PI/2 - a1 + .02, -Math.PI/2 - a0 - .02); g.stroke();
   }
   const rr = Math.max(radio*px, 9);
-  g.fillStyle = 'rgba(90,140,255,.35)'; g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2;
+  g.fillStyle = '#fff'; g.strokeStyle = '#1d1d1f'; g.lineWidth = 2;
   g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI*2); g.fill(); g.stroke();
-  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx, cy - rr - 10); g.lineTo(cx - 7, cy - rr + 2); g.lineTo(cx + 7, cy - rr + 2); g.fill();
+  g.fillStyle = '#1d1d1f'; g.beginPath(); g.moveTo(cx, cy - rr - 9); g.lineTo(cx - 6, cy - rr + 1); g.lineTo(cx + 6, cy - rr + 1); g.fill();
   if (vista && vista.rumbo != null){
     const d = vista.distancia || escala*1.2;
     const [x, y] = punto(vista.rumbo, d);
-    g.strokeStyle = '#34e3a1'; g.lineWidth = 3; g.setLineDash([10,6]);
+    g.strokeStyle = '#1d1d1f'; g.lineWidth = 1.5; g.setLineDash([6,6]);
     g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
-    g.save(); g.shadowColor = '#34e3a1'; g.shadowBlur = 16; g.fillStyle = '#34e3a1'; g.beginPath(); g.arc(x, y, 9, 0, Math.PI*2); g.fill(); g.restore();
-    g.font = '700 15px system-ui'; g.fillText((vista.objetivo || 'objetivo') + (vista.distancia ? ' · ' + (vista.distancia/10).toFixed(0) + ' cm' : ''), x + 12, y + 5);
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 10, 0, Math.PI*2); g.fill(); g.stroke();
+    g.fillStyle = '#1d1d1f'; g.beginPath(); g.arc(x, y, 5, 0, Math.PI*2); g.fill();
+    const etiqueta = (vista.objetivo || 'objetivo') + (vista.distancia ? ' · ' + (vista.distancia/10).toFixed(0) + ' cm' : '');
+    g.font = '600 14px system-ui'; const tw = g.measureText(etiqueta).width + 16, lx = Math.min(x + 14, W - tw - 4);
+    g.fillStyle = '#1d1d1f'; cajaRedonda(g, lx, y - 12, tw, 24, 12); g.fill();
+    g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(etiqueta, lx + 8, y + 1); g.textBaseline = 'alphabetic';
   }
-  if (!tele || !tele.conectado){ g.fillStyle = 'rgba(214,228,250,.7)'; g.font = '16px system-ui'; g.fillText('Sin datos del LiDAR', 16, 28); }
+  if (!tele || !tele.conectado){ g.fillStyle = '#8e8e93'; g.font = '500 15px system-ui'; g.fillText('Sin datos del LiDAR', 18, 30); }
   document.querySelectorAll('[data-escala]').forEach(b => b.classList.toggle('activo', Number(b.dataset.escala) === escala));
 }
 document.querySelectorAll('[data-escala]').forEach(b => b.onclick = () => { escala = Number(b.dataset.escala); localStorage.setItem('escala', escala); dibujarRadar(); });
 
 /* ---------- dibujo del carro: refleja su estado real ---------- */
 document.querySelectorAll('.banda').forEach(b => {
-  let d = ''; for (let y = -96; y <= 96; y += 8) d += `M-17 ${y} H17 `;
-  b.innerHTML = `<path d="${d}" stroke="rgba(255,255,255,.24)" stroke-width="3"/>`;
+  let d = ''; for (let y = -96; y <= 96; y += 8) d += `M-16 ${y} H16 `;
+  b.innerHTML = `<path d="${d}" stroke="rgba(255,255,255,.16)" stroke-width="3"/>`;
 });
 let firmaCarro = '';
 function ruedas(izq, der){
@@ -636,7 +659,7 @@ function ruedas(izq, der){
   });
 }
 function actualizarCarro(){
-  const t = tele, m = ultimaMision, esc_ = $('escena');
+  const t = tele, m = ultimaMision, escena = $('escena');
   const modoManual = manual || (m && m.estado === 'manual');
   let estado, titulo, detalle, izq = 0, der = 0;
   if (!t || !t.conectado){
@@ -663,36 +686,36 @@ function actualizarCarro(){
     } else if (m && (m.estado === 'en_marcha' || m.estado === 'revisando')){
       estado = 'pensando'; titulo = 'Mirando y decidiendo'; detalle = m.detalle || 'Toma la foto y consulta al modelo.';
     } else if (m && m.estado === 'completa'){
-      estado = 'llego'; titulo = '¡Llegó!'; detalle = m.detalle || 'Misión completa.';
+      estado = 'llego'; titulo = 'Llegó'; detalle = m.detalle || 'Misión completa.';
     } else if (modoManual){
       estado = 'quieto'; titulo = 'Manual listo'; detalle = 'R2 acelera, L2 reversa, ○ para.';
     } else if (m && (m.estado === 'detenida' || m.estado === 'rechazada')){
       estado = 'detenido'; titulo = 'Detenido'; detalle = m.detalle || t.ultimaParada;
     } else {
-      estado = 'quieto'; titulo = 'Listo y quieto'; detalle = 'Esperando una misión o el mando.';
+      estado = 'quieto'; titulo = 'Listo'; detalle = 'Esperando una misión o el mando.';
     }
-    if (t.cerca) detalle = '⚠ Obstáculo muy cerca · ' + detalle;
+    if (t.cerca) detalle = 'Obstáculo muy cerca · ' + detalle;
   }
   const firma = [estado, titulo, detalle, izq.toFixed(2), der.toFixed(2), t && t.cerca, t && t.lidar, t && t.camara, modoManual,
     t && [t.enlace, t.imu, t.configurada, t.permisoMision, t.mando].join()].join('|');
   if (firma === firmaCarro) return;
   firmaCarro = firma;
-  esc_.dataset.estado = estado;
-  esc_.dataset.mov = (Math.abs(izq) > .03 || Math.abs(der) > .03) ? '1' : '0';
-  esc_.classList.toggle('cerca', !!(t && t.cerca));
-  esc_.classList.toggle('sinLidar', !(t && t.lidar));
-  esc_.classList.toggle('conCamara', !!(t && t.camara));
-  esc_.classList.toggle('manual', !!modoManual);
+  escena.dataset.estado = estado;
+  escena.dataset.mov = (Math.abs(izq) > .03 || Math.abs(der) > .03) ? '1' : '0';
+  escena.classList.toggle('cerca', !!(t && t.cerca));
+  escena.classList.toggle('sinLidar', !(t && t.lidar));
+  escena.classList.toggle('conCamara', !!(t && t.camara));
+  escena.classList.toggle('manual', !!modoManual);
   ruedas(izq, der);
   $('carTitulo').textContent = titulo;
   $('carDetalle').textContent = detalle;
   const s = (ok, n) => `<span class="sensor ${ok?'ok':''}"><i></i>${n}</span>`;
   $('carSensores').innerHTML = t && t.conectado
-    ? s(t.enlace,'UART') + s(t.imu,'IMU') + s(t.lidar,'LiDAR') + s(t.camara,'Cámara') + s(t.configurada,'Geometría') + s(t.permisoMision,'Permiso') + s(t.mando,'Mando 1.7')
+    ? s(t.enlace,'UART') + s(t.imu,'IMU') + s(t.lidar,'LiDAR') + s(t.camara,'Cámara') + s(t.configurada,'Geometría') + s(t.permisoMision,'Permiso') + s(t.mando,'Mando')
     : s(false,'Sin datos');
-  const modo = modoManual ? ['azul','Modo manual'] : m && (m.estado==='en_marcha'||m.estado==='revisando') ? ['aviso','Modo autónomo'] : ['','En espera'];
+  const modo = modoManual ? ['azul','Manual'] : m && (m.estado==='en_marcha'||m.estado==='revisando') ? ['aviso','Autónomo'] : ['','En espera'];
   pastilla($('modo'), modo[0], modo[1]);
-  $('carModo').innerHTML = `<span class="pastilla ${modo[0]}"><i></i><span>${modo[1]}</span></span>`;
+  $('carModo').innerHTML = pastillaHtml(modo[0], modo[1]);
 }
 
 /* ---------- catálogo ---------- */
@@ -734,26 +757,26 @@ $('copiar').onclick = async () => {
    cada lado (-140..140). Si deja de llegar, el orquestador suelta el mando en 0,6 s y el S3 para
    solo en 0,4 s. El modo autónomo no cambia: este es un modo aparte. */
 const B = {X:0, CIRCULO:1, CUADRADO:2, TRIANGULO:3, L1:4, R1:5, L2:6, R2:7, SHARE:8, OPTIONS:9, L3:10, R3:11, ARRIBA:12, ABAJO:13, IZQ:14, DER:15, PS:16, PAD:17};
-const NIVELES = [{n:'lenta', max:80}, {n:'media', max:110}, {n:'rápida', max:140}];
+const NIVELES = [{n:'Lenta', max:80}, {n:'Media', max:110}, {n:'Rápida', max:140}];
 const PWM_MIN = 55;               // por debajo de esto las ruedas no vencen la fricción
-const AYUDA = [['R2','acelerar (según presión)'],['L2','reversa (según presión)'],['R ↔','girar'],['← →','girar'],
-  ['↑ ↓','avance / reversa suave'],['L1 R1','girar en el sitio'],['○','PARAR emergencia'],['□','cambiar velocidad'],
-  ['✕','detectar sin moverse'],['△','lanzar misión escrita'],['OPTIONS','activar / soltar manual'],['SHARE','zoom del radar']];
-const TECLAS = {'R2':[B.R2],'L2':[B.L2],'R ↔':[],'← →':[B.IZQ,B.DER],'↑ ↓':[B.ARRIBA,B.ABAJO],'L1 R1':[B.L1,B.R1],'○':[B.CIRCULO],
+const AYUDA = [['R2','Acelerar'],['L2','Reversa'],['Stick R','Girar'],['◀ ▶','Girar'],
+  ['▲ ▼','Avance / reversa suave'],['L1 R1','Girar en el sitio'],['○','Parar'],['□','Cambiar velocidad'],
+  ['✕','Detectar sin moverse'],['△','Lanzar misión escrita'],['OPTIONS','Activar / soltar manual'],['SHARE','Zoom del radar']];
+const TECLAS = {'R2':[B.R2],'L2':[B.L2],'Stick R':[],'◀ ▶':[B.IZQ,B.DER],'▲ ▼':[B.ARRIBA,B.ABAJO],'L1 R1':[B.L1,B.R1],'○':[B.CIRCULO],
   '□':[B.CUADRADO],'✕':[B.X],'△':[B.TRIANGULO],'OPTIONS':[B.OPTIONS],'SHARE':[B.SHARE]};
 // Botón del Gamepad -> pieza del dibujo y qué hace.
 const PIEZA = {0:'bX',1:'bCirc',2:'bCuad',3:'bTri',4:'bL1',5:'bR1',8:'bShare',9:'bOpt',10:'capL',11:'capR',12:'dUp',13:'dDown',14:'dLeft',15:'dRight',16:'bPS',17:'bPad'};
-const QUE_HACE = {0:'✕ · detectar sin moverse',1:'○ · PARAR',2:'□ · cambiar velocidad',3:'△ · lanzar misión',4:'L1 · girar en el sitio ←',
-  5:'R1 · girar en el sitio →',6:'L2 · reversa',7:'R2 · acelerar',8:'SHARE · zoom del radar',9:'OPTIONS · manual',10:'L3',11:'R3',
-  12:'↑ · avance suave',13:'↓ · reversa suave',14:'← · girar',15:'→ · girar',16:'PS',17:'Touchpad'};
+const QUE_HACE = {0:'✕  Detectar sin moverse',1:'○  Parar',2:'□  Cambiar velocidad',3:'△  Lanzar misión',4:'L1  Girar en el sitio',
+  5:'R1  Girar en el sitio',6:'L2  Reversa',7:'R2  Acelerar',8:'SHARE  Zoom del radar',9:'OPTIONS  Manual',10:'L3',11:'R3',
+  12:'▲  Avance suave',13:'▼  Reversa suave',14:'◀  Girar',15:'▶  Girar',16:'PS',17:'Touchpad'};
 let nivel = Math.min(2, Number(localStorage.getItem('nivel') ?? 1));
 let manual = false, enviando = false, antes = [], vibrado = 0, sinRespuesta = 0, temporizadorUltimo = 0;
 let salida = {izq:0, der:0};
 
 $('botones').innerHTML = AYUDA.map(([k,t]) => `<span data-k="${k}"><kbd>${k}</kbd>${t}</span>`).join('');
 function pintarNiveles(){
-  $('niveles').innerHTML = NIVELES.map((v,i) => `<button class="chip ${i===nivel?'activo':''}" type="button" data-i="${i}">${v.n} · ${v.max}</button>`).join('');
-  $('niveles').querySelectorAll('.chip').forEach(c => c.onclick = () => { nivel = Number(c.dataset.i); localStorage.setItem('nivel', nivel); pintarNiveles(); });
+  $('niveles').innerHTML = NIVELES.map((v,i) => `<button class="${i===nivel?'activo':''}" type="button" data-i="${i}">${v.n} · ${v.max}</button>`).join('');
+  $('niveles').querySelectorAll('button').forEach(c => c.onclick = () => { nivel = Number(c.dataset.i); localStorage.setItem('nivel', nivel); pintarNiveles(); });
 }
 pintarNiveles();
 
@@ -784,7 +807,7 @@ function aPwm(v){
 }
 function pintarBarra(id, v){
   const el = $(id), ancho = Math.abs(v) / 140 * 50;
-  el.style.background = v >= 0 ? 'linear-gradient(90deg,#20c98b,#7ff5c6)' : 'linear-gradient(90deg,#ffd38a,#f0a63c)';
+  el.classList.toggle('atras', v < 0);
   el.style.left = v >= 0 ? '50%' : (50 - ancho) + '%'; el.style.width = ancho + '%';
 }
 function estadoMando(clase, texto){ pastilla($('mandoEstado'), clase, texto); }
@@ -827,17 +850,16 @@ function alPulsar(i){
 }
 
 // El dibujo del mando copia lo que pasa en el control físico.
-function gatillo(id, v){ const el = $(id); el.setAttribute('height', (42 * v).toFixed(1)); el.setAttribute('y', (50 - 42 * v).toFixed(1)); }
+function gatillo(id, v){ const el = $(id); el.setAttribute('height', (44 * v).toFixed(1)); el.setAttribute('y', (60 - 44 * v).toFixed(1)); }
 function pintarControl(g){
   $('control').classList.toggle('apagado', !g);
   $('sinControl').style.display = g ? 'none' : '';
   for (const [i, id] of Object.entries(PIEZA)) $(id).classList.toggle('on', !!g && pulsado(g, Number(i)));
   gatillo('fL2', g ? valor(g, B.L2) : 0); gatillo('fR2', g ? valor(g, B.R2) : 0);
   const eje = (k) => g ? (g.axes[k] || 0) : 0;
-  $('capL').setAttribute('transform', `translate(${(eje(0)*12).toFixed(1)} ${(eje(1)*12).toFixed(1)})`);
-  $('capR').setAttribute('transform', `translate(${(eje(2)*12).toFixed(1)} ${(eje(3)*12).toFixed(1)})`);
-  const luz = !g ? '#3a4152' : manual ? '#5ad8ff' : '#34e3a1';
-  $('luz').setAttribute('fill', luz); $('luz').style.filter = g ? `drop-shadow(0 0 6px ${luz})` : 'none';
+  $('capL').setAttribute('transform', `translate(${(eje(0)*11).toFixed(1)} ${(eje(1)*11).toFixed(1)})`);
+  $('capR').setAttribute('transform', `translate(${(eje(2)*11).toFixed(1)} ${(eje(3)*11).toFixed(1)})`);
+  $('luz').setAttribute('fill', !g ? '#d1d1d6' : manual ? '#1d1d1f' : '#8e8e93');
 }
 
 function cicloMando(){
@@ -857,10 +879,10 @@ function cicloMando(){
     $('gR2').style.width = Math.round(valor(g, B.R2) * 100) + '%'; $('tR2').textContent = Math.round(valor(g, B.R2) * 100) + '%';
     $('gL2').style.width = Math.round(valor(g, B.L2) * 100) + '%'; $('tL2').textContent = Math.round(valor(g, B.L2) * 100) + '%';
     $('gGiro').style.width = Math.round(Math.abs(m.giro) * 100) + '%';
-    $('tGiro').textContent = m.giro > 0.05 ? 'der' : m.giro < -0.05 ? 'izq' : '—';
+    $('tGiro').textContent = m.giro > 0.05 ? 'Der.' : m.giro < -0.05 ? 'Izq.' : '—';
     document.querySelectorAll('#botones span').forEach(s => {
       const k = s.dataset.k;
-      s.classList.toggle('pulsado', (TECLAS[k] || []).some(i => pulsado(g, i)) || (k === 'R ↔' && Math.abs(g.axes[2] || 0) > 0.12));
+      s.classList.toggle('pulsado', (TECLAS[k] || []).some(i => pulsado(g, i)) || (k === 'Stick R' && Math.abs(g.axes[2] || 0) > 0.12));
     });
     // Vibra cuando el LiDAR siente algo muy cerca del frente.
     if (manual && tele && tele.cerca && performance.now() - vibrado > 700 && g.vibrationActuator){
