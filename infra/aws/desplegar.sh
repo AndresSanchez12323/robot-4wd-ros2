@@ -56,7 +56,7 @@ sano() {
   done
 }
 health() {
-  for ((attempt=0;attempt<120;attempt++)); do
+  for ((attempt=0;attempt<300;attempt++)); do
     if sano "$@"; then
       return 0
     fi
