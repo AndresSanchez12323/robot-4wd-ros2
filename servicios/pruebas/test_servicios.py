@@ -15,7 +15,7 @@ from llm.logica import catalogo_valido, normalizar
 from monitor.logica import revisar
 from orquestador.logica import Vigia, llegada, seguir_busqueda
 from robot.logica import Permiso, en_marcha, resumen_lidar, robot_util
-from vla.logica import decidir
+from vla.logica import decidir, objetos_lidar
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, ver
 
 CATALOGO = [
@@ -100,8 +100,10 @@ class Accion(unittest.TestCase):
         self.assertAlmostEqual(izquierda["rumbo"], 24.0)
         self.assertTrue(0.15 <= izquierda["segundos"] <= 0.6)
         self.assertEqual(decidir("gaseosa", _vista([850, 400, 950, 600]), _lidar())["accion"], "girar_derecha")
-        # Sin objetivo y sin memoria: explora.
-        self.assertEqual(decidir("bolsa", _vista(None), _lidar())["accion"], "explorar")
+        # Sin objetivo y sin memoria: no avanza a ciegas, gira para revisar otra parte.
+        busca = decidir("bolsa", _vista(None), _lidar())
+        self.assertEqual(busca["accion"], "girar_izquierda")
+        self.assertEqual(busca["fuente"], "barrido")
         # LiDAR caido: para.
         self.assertEqual(decidir("bolsa", _vista(None), {"falla": True})["accion"], "parar")
 
@@ -112,14 +114,58 @@ class Accion(unittest.TestCase):
         self.assertEqual(sigue["fuente"], "lidar+memoria")
         llego = decidir("gaseosa", _vista(None), _lidar({5: 260}), sigue["memoria"])
         self.assertEqual(llego["accion"], "parar")
-        # Si el LiDAR ya no siente nada en ese rumbo, no inventa: explora.
-        self.assertEqual(decidir("gaseosa", _vista(None), _lidar(), memoria)["accion"], "explorar")
-        # La memoria caduca.
-        self.assertEqual(decidir("gaseosa", _vista(None), _lidar({5: 600}),
-                                 {"rumbo": 2.0, "distancia": 700, "pasos": 3})["accion"], "explorar")
+        # Si el LiDAR ya no siente nada en ese rumbo, no inventa: busca por el lado donde lo vio.
+        self.assertEqual(decidir("gaseosa", _vista(None), _lidar(), memoria)["fuente"], "barrido")
+        # La memoria caduca: se busca de nuevo (lo que esta al frente ya lo miro la camara).
+        caduca = decidir("gaseosa", _vista(None), _lidar({5: 600}), {"rumbo": 2.0, "distancia": 700, "pasos": 3})
+        self.assertEqual(caduca["fuente"], "barrido")
         # Memoria con rumbo lateral: vuelve a girar hacia alli.
         self.assertEqual(decidir("gaseosa", _vista(None), _lidar(),
                                  {"rumbo": -40.0, "distancia": 0, "pasos": 1})["accion"], "girar_derecha")
+
+    def test_el_lidar_agrupa_objetos_y_descarta_paredes(self):
+        objetos = objetos_lidar(_lidar({85: 700, 95: 720, -45: 1500})["celdas"])
+        self.assertEqual(len(objetos), 2)
+        silla = min(objetos, key=lambda o: o["distancia"])
+        self.assertAlmostEqual(silla["angulo"], 90.0)
+        self.assertEqual(silla["distancia"], 700)
+        # Una pared cercana de 100 grados no es un objeto.
+        pared = {a: 900 for a in range(-45, 60, 10)}
+        self.assertEqual(objetos_lidar(_lidar(pared)["celdas"]), [])
+        # Un objeto justo detras (175 y -175) es uno solo aunque el circulo de la vuelta.
+        self.assertEqual(len(objetos_lidar(_lidar({175: 800, -175: 820})["celdas"])), 1)
+
+    def test_busca_girando_hacia_lo_que_ve_el_lidar(self):
+        # El LiDAR ve algo a 90 grados a la derecha: gira hacia alli en vez de avanzar a ciegas.
+        primero = decidir("bolsa", _vista(None), _lidar({-85: 800, -95: 820}))
+        self.assertEqual(primero["accion"], "girar_derecha")
+        self.assertEqual(primero["fuente"], "lidar")
+        self.assertEqual(primero["distancia"], 800)
+        # Lo ya revisado no se vuelve a mirar: tras girar, el frente anterior queda anotado.
+        revisados = primero["memoria"]["busqueda"]["revisados"]
+        self.assertTrue(all(r > 0 for r in revisados))
+        # Sin objetos pendientes barre en un solo sentido; tras una vuelta completa avanza a otra zona.
+        memoria, acciones = None, []
+        for _ in range(8):
+            decision = decidir("bolsa", _vista(None), _lidar(), memoria)
+            acciones.append(decision["accion"])
+            memoria = decision["memoria"]
+        self.assertEqual(set(acciones[:-1]), {"girar_izquierda"})
+        self.assertEqual(acciones[-1], "explorar")
+
+    def test_objetivo_cortado_en_el_borde(self):
+        # Solo se ve el borde de la caja a la derecha de la foto: gira a la derecha aunque el centro
+        # visible quede cerca del frente.
+        cortado = decidir("gaseosa", _vista([960, 300, 1000, 700]), _lidar())
+        self.assertEqual(cortado["accion"], "girar_derecha")
+        self.assertIn("cortado", cortado["motivo"])
+        # Con el LiDAR, el rumbo va al centro del objeto que sigue fuera de cuadro.
+        con_lidar = decidir("gaseosa", _vista([960, 300, 1000, 700]), _lidar({-35: 600, -45: 610}))
+        self.assertEqual(con_lidar["accion"], "girar_derecha")
+        self.assertAlmostEqual(con_lidar["rumbo"], -40.0)
+        self.assertEqual(con_lidar["fuente"], "camara+lidar+borde")
+        # Un objeto grande que llena la foto no cuenta como cortado.
+        self.assertEqual(decidir("gaseosa", _vista([0, 300, 900, 700]), _lidar({5: 900}))["accion"], "avanzar")
 
     def test_objeto_bajo_que_el_lidar_no_ve(self):
         cerca = decidir("pelota", _vista([380, 600, 640, 990]), _lidar())

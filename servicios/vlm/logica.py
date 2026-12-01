@@ -110,6 +110,8 @@ def mensaje(objeto, imagen, pistas=None):
                 "[x1,y1,x2,y2] con coordenadas relativas de 0 a 1000. "
                 "Marca es_objetivo true solo en el objeto pedido, si de verdad se ve; "
                 "un objeto parecido o cercano que no es el pedido va con es_objetivo false. "
+                "Incluye tambien los objetos cortados por un borde de la foto: si del objeto pedido "
+                "solo se ve una parte, marcalo igual con es_objetivo true y da la caja de esa parte. "
                 "Usa etiquetas cortas en espanol. Como maximo 12 objetos. "
                 "Responde solo JSON: {\"objetos\":[{\"etiqueta\":\"...\",\"bbox_2d\":[x1,y1,x2,y2],\"es_objetivo\":false}]}"
             )},

@@ -546,6 +546,26 @@ function mostrarVista(p){
   img.src = 'data:image/jpeg;base64,' + p.imagen;
 }
 function cajaRedonda(g, x, y, w, h, r){ g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
+/* Cada tipo de objeto tiene su color fijo (como los detectores de objetos). */
+const CAMPO_CAMARA = 60, BORDE_FOTO = 25;
+const COLORES = ['#ff9500','#34c759','#007aff','#ff2d55','#af52de','#ffcc00','#5ac8fa','#ff3b30','#30d158','#bf5af2'];
+function colorDe(etiqueta){
+  let h = 0; for (const c of String(etiqueta).toLowerCase()) h = (h*31 + c.charCodeAt(0)) >>> 0;
+  return COLORES[h % COLORES.length];
+}
+/* Distancia del LiDAR dentro del ancho angular de la caja (misma regla que el VLA). */
+function distanciaCaja(o){
+  const rumbo = (0.5 - (o.x1 + o.x2)/2000) * CAMPO_CAMARA;
+  const semi = Math.max(6, Math.min(25, (o.x2 - o.x1)/1000 * CAMPO_CAMARA/2 + 4));
+  let menor = 0;
+  for (const c of (vista.celdas||[])){
+    const dif = Math.abs(((c.angulo - rumbo + 540) % 360) - 180);
+    if (c.distancia >= 80 && dif <= semi && (!menor || c.distancia < menor)) menor = c.distancia;
+  }
+  return menor;
+}
+const cortadoA = o => (o.x2 - o.x1) > 600 ? '' : o.x1 <= BORDE_FOTO ? 'izq' : o.x2 >= 1000 - BORDE_FOTO ? 'der' : '';
+const enMetros = mm => mm >= 1000 ? (mm/1000).toFixed(1) + ' m' : Math.round(mm/10) + ' cm';
 function dibujarCamara(){
   const cv = $('camara'), g = cv.getContext('2d');
   if (!foto || !vista) return;
@@ -553,30 +573,51 @@ function dibujarCamara(){
   $('camara').parentElement.classList.add('conFoto');
   cv.width = foto.naturalWidth || 800; cv.height = foto.naturalHeight || 600;
   g.drawImage(foto, 0, 0, cv.width, cv.height);
-  const sx = cv.width/1000, sy = cv.height/1000, grosor = Math.max(2, cv.width/320);
-  const fs = Math.round(cv.width/42), th = fs + 12, ocupadas = [];
-  g.font = `600 ${fs}px system-ui,Arial`;
+  const sx = cv.width/1000, sy = cv.height/1000, grosor = Math.max(2, cv.width/300);
+  const fs = Math.round(cv.width/40), th = fs + 12, ocupadas = [];
+  g.font = `650 ${fs}px system-ui,Arial`; g.textBaseline = 'middle';
   // Las etiquetas no se tapan entre sí: si chocan, la siguiente baja.
   const libre = (x, y, w) => !ocupadas.some(r => x < r.x + r.w && x + w > r.x && y < r.y + th && y + th > r.y);
-  for (const o of (vista.objetos||[]).slice().sort((a,b) => b.objetivo - a.objetivo)){
-    const x = o.x1*sx, y = o.y1*sy, w = (o.x2-o.x1)*sx, h = (o.y2-o.y1)*sy;
-    g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 6;
-    g.lineWidth = o.objetivo ? grosor*1.7 : grosor; g.strokeStyle = o.objetivo ? '#fff' : 'rgba(255,255,255,.65)';
-    if (!o.objetivo) g.setLineDash([grosor*4, grosor*3]);
-    cajaRedonda(g, x, y, w, h, 8); g.stroke(); g.restore();
-    const texto = (o.objetivo ? '★ ' : '') + o.etiqueta, tw = g.measureText(texto).width + 20;
-    let ly = y - th - 6 >= 0 ? y - th - 6 : y + 6, lx = Math.min(Math.max(0, x), cv.width - tw);
+  // El objetivo se dibuja al final para que quede encima.
+  for (const o of (vista.objetos||[]).slice().sort((a,b) => a.objetivo - b.objetivo)){
+    const x = o.x1*sx, y = o.y1*sy, w = (o.x2-o.x1)*sx, h = (o.y2-o.y1)*sy, color = colorDe(o.etiqueta);
+    g.save();
+    if (o.objetivo){ g.fillStyle = color + '2e'; cajaRedonda(g, x, y, w, h, 6); g.fill(); g.shadowColor = color; g.shadowBlur = 14; }
+    g.lineWidth = o.objetivo ? grosor*1.9 : grosor; g.strokeStyle = color;
+    cajaRedonda(g, x, y, w, h, 6); g.stroke(); g.restore();
+    // Objeto cortado por un lado: flecha hacia donde sigue fuera de cuadro.
+    const corte = cortadoA(o);
+    if (corte){
+      const ay = y + h/2, s = fs*0.9, ax = corte === 'izq' ? x + s*0.4 : x + w - s*0.4, d = corte === 'izq' ? -1 : 1;
+      g.fillStyle = color; g.beginPath(); g.moveTo(ax + d*s*0.6, ay); g.lineTo(ax - d*s*0.4, ay - s*0.6); g.lineTo(ax - d*s*0.4, ay + s*0.6); g.closePath(); g.fill();
+    }
+    const mm = distanciaCaja(o);
+    const texto = (o.objetivo ? '★ ' : '') + o.etiqueta + (mm ? ' · ' + enMetros(mm) : ''), tw = g.measureText(texto).width + 20;
+    let ly = y - th - 4 >= 0 ? y - th - 4 : y + 4, lx = Math.min(Math.max(0, x), cv.width - tw);
     for (let n = 0; n < 12 && !libre(lx, ly, tw); n++) ly += th + 4;
     ocupadas.push({x:lx, y:ly, w:tw});
-    g.fillStyle = o.objetivo ? '#fff' : 'rgba(29,29,31,.78)'; cajaRedonda(g, lx, ly, tw, th, th/2); g.fill();
-    g.fillStyle = o.objetivo ? '#1d1d1f' : '#fff'; g.textBaseline = 'middle'; g.fillText(texto, lx + 10, ly + th/2 + 1);
+    g.fillStyle = color; cajaRedonda(g, lx, ly, tw, th, 6); g.fill();
+    g.fillStyle = color === '#ffcc00' || color === '#5ac8fa' ? '#1d1d1f' : '#fff';
+    g.fillText(texto, lx + 10, ly + th/2 + 1);
   }
-  g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([6,8]); g.lineWidth = 1.2;
-  [380, 620].forEach(v => { g.beginPath(); g.moveTo(v*sx, 0); g.lineTo(v*sx, cv.height); g.stroke(); });
+  // Franja del LiDAR: lo que mide en cada dirección que cubre la cámara.
+  const banda = Math.round(th*1.1), by = cv.height - banda;
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, by, cv.width, banda);
+  g.font = `600 ${Math.round(fs*0.8)}px system-ui,Arial`;
+  g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('LiDAR', 10, by + banda/2);
+  for (const c of (vista.celdas||[])){
+    if (Math.abs(c.angulo) > CAMPO_CAMARA/2 || c.distancia < 80) continue;
+    const cx = (0.5 - c.angulo/CAMPO_CAMARA) * cv.width, t = enMetros(c.distancia), tw = g.measureText(t).width;
+    g.fillStyle = c.distancia < 400 ? '#ff453a' : c.distancia < 1000 ? '#ffd60a' : '#fff';
+    g.fillText(t, Math.min(Math.max(cx - tw/2, 70), cv.width - tw - 6), by + banda/2);
+  }
+  g.strokeStyle = 'rgba(255,255,255,.3)'; g.setLineDash([6,8]); g.lineWidth = 1.2;
+  [380, 620].forEach(v => { g.beginPath(); g.moveTo(v*sx, 0); g.lineTo(v*sx, by); g.stroke(); });
   g.setLineDash([]);
   const objetivo = (vista.objetos||[]).find(o => o.objetivo);
+  const lado = objetivo && cortadoA(objetivo);
   $('camInfo').innerHTML = `<span>Objetivo <b>${esc(vista.objetivo||'—')}</b></span>` +
-    `<span>${objetivo ? '<b>detectado</b>' : 'no visible'}</span>` +
+    `<span>${objetivo ? '<b>detectado</b>' + (lado ? ' (cortado a la ' + (lado === 'izq' ? 'izquierda' : 'derecha') + ')' : '') : 'no visible'}</span>` +
     `<span>${(vista.objetos||[]).length} objetos</span><span>Decisión <b>${esc(vista.accion||'—')}</b> · ${esc(vista.motivo||'')}</span>`;
 }
 
