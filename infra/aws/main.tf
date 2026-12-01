@@ -186,7 +186,7 @@ resource "aws_launch_template" "gpu" {
     device_name = "/dev/sda1"
     ebs {
       volume_type           = "gp3"
-      volume_size           = 80
+      volume_size           = 150
       encrypted             = true
       delete_on_termination = true
     }
