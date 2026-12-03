@@ -32,16 +32,19 @@ MANDO_VIGENTE = 0.7
 
 permiso = Permiso(PERMISO_SEGUNDOS)
 candado = threading.Lock()
+enlace = threading.Lock()
 ultimo = {"estado": None, "hora": 0.0}
 mando = {"izq": 0, "der": 0, "hora": None}
 
 
 def _leer_carro(timeout=1.5):
-    try:
-        with urlopen(CARRO_URL + "/estado", timeout=timeout) as respuesta:
-            estado = json.loads(respuesta.read(200_000).decode())
-    except (OSError, ValueError, json.JSONDecodeError):
-        estado = None
+    # El S3 atiende de a una peticion. Si el latido y la foto salen juntos, una espera o falla.
+    with enlace:
+        try:
+            with urlopen(CARRO_URL + "/estado", timeout=timeout) as respuesta:
+                estado = json.loads(respuesta.read(200_000).decode())
+        except (OSError, ValueError, json.JSONDecodeError):
+            estado = None
     if not isinstance(estado, dict):
         estado = None
     with candado:
@@ -59,15 +62,17 @@ def _reciente(edad=1.5):
 
 def _mandar(accion):
     solicitud = Request(CARRO_URL + "/mision?accion=" + accion, data=b"", method="POST", headers={"X-Robot": "1"})
-    with urlopen(solicitud, timeout=2) as respuesta:
-        respuesta.read(200)
+    with enlace:
+        with urlopen(solicitud, timeout=2) as respuesta:
+            respuesta.read(200)
 
 
 def _mandar_manual(izq, der):
     solicitud = Request("%s/manual?izq=%d&der=%d" % (CARRO_URL, izq, der), data=b"", method="POST",
                         headers={"X-Robot": "1"})
-    with urlopen(solicitud, timeout=1) as respuesta:
-        respuesta.read(200)
+    with enlace:
+        with urlopen(solicitud, timeout=1) as respuesta:
+            respuesta.read(200)
 
 
 def _olvidar_mando():
@@ -109,10 +114,23 @@ def _guardia():
         time.sleep(CADENCIA)
 
 
+def _hasta_quieto(limite=2.0):
+    """Espera aqui, junto al carro, a que las ruedas paren. Evita preguntar el estado a AWS varias veces."""
+    fin = time.monotonic() + limite
+    while True:
+        estado = _leer_carro(timeout=1.2)
+        if isinstance(estado, dict) and not estado.get("activa") and not estado.get("moviendo"):
+            return True
+        if time.monotonic() >= fin:
+            return False
+        time.sleep(0.08)
+
+
 def _captura():
-    with urlopen(CARRO_URL + "/captura", timeout=5) as respuesta:
-        bruto = respuesta.read(1_300_000)
-        tipo = respuesta.headers.get_content_type()
+    with enlace:
+        with urlopen(CARRO_URL + "/captura", timeout=5) as respuesta:
+            bruto = respuesta.read(1_300_000)
+            tipo = respuesta.headers.get_content_type()
     if not captura_valida(tipo, bruto):
         raise ValueError("captura")
     return base64.b64encode(bruto).decode("ascii")
@@ -187,7 +205,8 @@ class Robot(Base):
             return
         if accion == "parar":
             _olvidar_mando()
-            responder(self, 200 if _parar() else 503, {"sano": True, "detalle": "STOP"})
+            bien = _parar()
+            responder(self, 200 if bien else 503, {"sano": bien, "detalle": "STOP", "quieto": _hasta_quieto() if bien else False})
             return
         if not permiso.vigente():
             self.rechazar(409, "sin permiso del orquestador")

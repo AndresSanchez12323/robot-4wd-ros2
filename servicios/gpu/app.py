@@ -2,6 +2,8 @@
 
 import os
 import subprocess
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 
@@ -9,18 +11,34 @@ PUERTO = int(os.environ.get("PUERTO", "8080"))
 CAPAS = int(os.environ.get("CAPAS_EN_GPU", "99"))
 
 
+# nvidia-smi durante la inferencia frena la misma GPU. Se reutiliza el nombre unos segundos.
+_CACHE_SEGUNDOS = 2.0
+_cache = {"hora": 0.0, "tarjeta": ""}
+_candado = threading.Lock()
+
+
 def leer_tarjeta():
+    ahora = time.monotonic()
+    with _candado:
+        if ahora - _cache["hora"] < _CACHE_SEGUNDOS:
+            return _cache["tarjeta"]
     try:
         resultado = subprocess.run(
             ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
             capture_output=True, text=True, timeout=3, check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return ""
-    if resultado.returncode != 0:
-        return ""
-    lineas = [linea.strip() for linea in resultado.stdout.splitlines() if linea.strip()]
-    return lineas[0] if lineas else ""
+        tarjeta = ""
+    else:
+        if resultado.returncode != 0:
+            tarjeta = ""
+        else:
+            lineas = [linea.strip() for linea in resultado.stdout.splitlines() if linea.strip()]
+            tarjeta = lineas[0] if lineas else ""
+    with _candado:
+        _cache["hora"] = time.monotonic()
+        _cache["tarjeta"] = tarjeta
+    return tarjeta
 
 
 class GPU(BaseHTTPRequestHandler):

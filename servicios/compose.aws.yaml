@@ -27,13 +27,15 @@ services:
       - --n-gpu-layers
       - "99"
       - --ctx-size
-      - "8192"
+      - "4096"
       - --parallel
-      - "2"
+      - "1"
       - --ubatch-size
-      - "256"
+      - "512"
       - --image-max-tokens
-      - "768"
+      - "512"
+      - --flash-attn
+      - "on"
   llm:
     <<: *python
     build:

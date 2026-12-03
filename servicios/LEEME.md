@@ -39,7 +39,7 @@ En un salón de universidad se pueden pedir, además: cuaderno 17, lápiz 18, es
 
 ## Cómo encuentra el objeto
 
-En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaza al modelo de 2B, que no cabe bien en la RTX 3050. El mismo modelo atiende al LLM y al VLM.
+En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaza al modelo de 2B, que no cabe bien en la RTX 3050. El mismo modelo atiende al LLM y al VLM. Para que cada foto tarde menos, el servidor usa un solo contexto de 4096, flash attention y como máximo 512 tokens de imagen. El VLM pide como máximo 6 cajas.
 
 1. **LLM.** Entiende la frase. Si el objeto no está en el catálogo, igual lo acepta como nombre libre («ve al peluche»).
 2. **VLM (detección).** Pide al modelo todas las cajas `bbox_2d` de la foto, en escala 0-1000, y cuál es la del objeto pedido. La página las dibuja con su nombre; la del objetivo sale en verde con ★.

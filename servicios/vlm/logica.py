@@ -112,8 +112,8 @@ def mensaje(objeto, imagen, pistas=None):
                   "No marques pared, suelo ni techo, y nombra cada objeto (nada de 'objeto')." % MAX_EN_VIVO)
     return {
         "temperature": 0,
-        # En vivo se piden menos objetos: menos texto que generar, foto nueva mas seguido.
-        "max_tokens": 700 if objeto else 420,
+        # La mision pide 6 cajas. En vivo pide 8 y un poco mas de texto.
+        "max_tokens": 360 if objeto else 420,
         "messages": [
             {"role": "system", "content": (
                 "Eres la vision de un robot movil con una camara al frente. "
@@ -123,7 +123,10 @@ def mensaje(objeto, imagen, pistas=None):
                 "un objeto parecido o cercano que no es el pedido va con es_objetivo false. "
                 "Incluye tambien los objetos cortados por un borde de la foto: si del objeto pedido "
                 "solo se ve una parte, marcalo igual con es_objetivo true y da la caja de esa parte. "
-                "Usa etiquetas cortas en espanol. Como maximo 12 objetos. "
+                "Usa etiquetas cortas en espanol. " + (
+                    "Como maximo 6 objetos: el pedido si se ve y los mas grandes. " if objeto else
+                    "Como maximo %d objetos, los mas claros, sin pared, suelo ni techo. " % MAX_EN_VIVO
+                ) +
                 "Responde solo JSON: {\"objetos\":[{\"etiqueta\":\"...\",\"bbox_2d\":[x1,y1,x2,y2],\"es_objetivo\":false}]}"
             )},
             {"role": "user", "content": [

@@ -319,8 +319,12 @@ def _recorrer(texto, fin):
                     _publicar(estado="detenida", detalle="El carro paro por " + str(estado.get("ultimaParada")))
                     return
             _publicar(accion="parar", detalle="Quieto para mirar " + nombre)
-            _llamar("robot", "/orden", {"accion": "parar"})
-            if not _esperar_quieto():
+            # El servicio robot, junto al carro, espera a que pare y lo dice en "quieto".
+            # Solo si no lo logro se vuelve a preguntar el estado cruzando a AWS.
+            parada = _llamar("robot", "/orden", {"accion": "parar"}, timeout=6)
+            if parada.get("quieto"):
+                detener.wait(0.15)
+            elif not _esperar_quieto():
                 _parar_robot()
                 _publicar(estado="detenida", detalle="El carro no quedo quieto para la foto")
                 return

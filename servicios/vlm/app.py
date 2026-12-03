@@ -2,6 +2,8 @@
 
 import os
 import sys
+import threading
+import time
 import traceback
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -16,10 +18,26 @@ EXIGIR_GPU = os.environ.get("EXIGIR_GPU", "1") == "1"
 PUERTO = int(os.environ.get("PUERTO", "8080"))
 
 
+# Cada foto no debe volver a preguntar a la GPU y al modelo: esa consulta corre en paralelo
+# con el monitor y, si se repite, le quita tiempo a la inferencia.
+_CACHE_SEGUNDOS = 2.0
+_cache = {"hora": 0.0, "sano": False, "gpu": {}}
+_candado = threading.Lock()
+
+
 def _salud():
+    ahora = time.monotonic()
+    with _candado:
+        if ahora - _cache["hora"] < _CACHE_SEGUNDOS:
+            return _cache["sano"], _cache["gpu"]
     gpu_ok, gpu = gpu_exigida_lista(EXIGIR_GPU, GPU_URL)
     modelo_ok = bool(MODELO_URL) and consultar(MODELO_URL, "/health", 2) is not None
-    return gpu_ok and modelo_ok, gpu
+    sano = gpu_ok and modelo_ok
+    with _candado:
+        _cache["hora"] = time.monotonic()
+        _cache["sano"] = sano
+        _cache["gpu"] = gpu
+    return sano, gpu
 
 
 class VLM(Base):
