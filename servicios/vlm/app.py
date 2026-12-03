@@ -49,9 +49,10 @@ class VLM(Base):
         except ValueError as exc:
             self.rechazar(400, str(exc))
             return
-        objeto, imagen = datos.get("objeto"), datos.get("imagen")
+        # objeto vacio: camara en vivo, detecta todo sin buscar nada en particular.
+        objeto, imagen = datos.get("objeto", ""), datos.get("imagen")
         pistas = datos.get("pistas") if isinstance(datos.get("pistas"), list) else []
-        if not isinstance(objeto, str) or not 1 <= len(objeto) <= 40 or not jpeg_valido(imagen):
+        if not isinstance(objeto, str) or len(objeto) > 40 or not jpeg_valido(imagen):
             self.rechazar(400, "objeto o imagen")
             return
         try:

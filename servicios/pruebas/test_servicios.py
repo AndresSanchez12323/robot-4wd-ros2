@@ -16,7 +16,7 @@ from monitor.logica import revisar
 from orquestador.logica import Vigia, llegada, seguir_busqueda
 from robot.logica import Permiso, en_marcha, resumen_lidar, robot_util
 from vla.logica import decidir, objetos_lidar
-from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, ver
+from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, mensaje, ver
 
 CATALOGO = [
     {"id": 1, "nombre": "gaseosa", "pistas": ["soda"]},
@@ -215,6 +215,12 @@ class Vision(unittest.TestCase):
             extraer("no hay json")
         self.assertEqual(extraer('{"objetos":[{"etiqueta":"x","bbox_2d":[1200,-5,900,40],"es_objetivo":true}]}')["caja"],
                          [900, 0, 1000, 40])
+
+    def test_camara_en_vivo_detecta_sin_objetivo(self):
+        vivo = mensaje("", "Zm90bw==")["messages"][1]["content"][1]["text"]
+        self.assertIn("No hay objeto pedido", vivo)
+        pedido = mensaje("gaseosa", "Zm90bw==", ["soda"])["messages"][1]["content"][1]["text"]
+        self.assertIn("gaseosa, soda", pedido)
 
     def test_reintenta_una_respuesta_rota_pero_no_un_timeout(self):
         respuestas = iter(["sin json", '{"objetos":[{"etiqueta":"gato","bbox_2d":[0,0,500,500],"es_objetivo":true}]}'])

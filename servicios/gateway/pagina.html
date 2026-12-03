@@ -428,7 +428,7 @@ main{display:grid;gap:16px;padding:16px 16px 48px;grid-template-columns:repeat(1
       <button class="boton sec" id="mirar" type="button">Detectar sin moverse</button></div></div>
     <div class="lienzo foto"><canvas id="camara" width="800" height="600"></canvas>
       <div class="vacio" id="camVacia"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.5"/></svg>
-        Aún no hay foto.<br>Inicia una misión o pulsa «Detectar sin moverse».</div></div>
+        Encendiendo la cámara…<br>En unos segundos verás lo que detecta.</div></div>
     <div class="leyenda" id="camInfo"></div>
   </section>
 
@@ -616,6 +616,11 @@ function dibujarCamara(){
   g.setLineDash([]);
   const objetivo = (vista.objetos||[]).find(o => o.objetivo);
   const lado = objetivo && cortadoA(objetivo);
+  if (!vista.objetivo){
+    const nombres = [...new Set((vista.objetos||[]).map(o => o.etiqueta))];
+    $('camInfo').innerHTML = `<span><b>● En vivo</b></span><span>${nombres.length ? (vista.objetos||[]).length + ' objetos: ' + esc(nombres.join(', ')) : 'Sin objetos a la vista'}</span>`;
+    return;
+  }
   $('camInfo').innerHTML = `<span>Objetivo <b>${esc(vista.objetivo||'—')}</b></span>` +
     `<span>${objetivo ? '<b>detectado</b>' + (lado ? ' (cortado a la ' + (lado === 'izq' ? 'izquierda' : 'derecha') + ')' : '') : 'no visible'}</span>` +
     `<span>${(vista.objetos||[]).length} objetos</span><span>Decisión <b>${esc(vista.accion||'—')}</b> · ${esc(vista.motivo||'')}</span>`;
@@ -945,7 +950,7 @@ function refrescarTodo(){ salud(); mision(); telemetria(); percepcion(); catalog
 setInterval(salud, 1500);
 setInterval(mision, 800);
 setInterval(telemetria, 600);
-setInterval(percepcion, 1000);
+setInterval(percepcion, 700);
 refrescarTodo();
 dibujarRadar();
 </script>

@@ -7,6 +7,9 @@ Mientras dura la mision corren dos hilos:
 
 El mando manual (control de PS4 en la pagina) es la otra saga: usa el mismo permiso y el
 mismo vigilante, y ademas se suelta solo si el mando deja de mandar ordenes por 0,6 s.
+
+Camara en vivo: fuera de una mision, un hilo toma fotos sin parar y el VLM marca con cajas
+todo lo que ve (CAMARA_VIVA=0 lo apaga). Solo lee: no mueve el carro.
 """
 
 import os
@@ -28,6 +31,8 @@ GIRO_SEGUNDOS = 0.35
 AVANCE_SEGUNDOS = 0.8
 ACERCAR_SEGUNDOS = 1.2
 MANDO_SILENCIO = 0.6
+CAMARA_VIVA = os.environ.get("CAMARA_VIVA", "1") == "1"
+CAMARA_PAUSA = float(os.environ.get("CAMARA_PAUSA", "0.3"))
 
 
 class Caido(Exception):
@@ -95,6 +100,33 @@ def _mirar(nombre, pistas):
     vision["objeto"] = _llamar("catalogo", "/reconocer",
                                {"destino": nombre, "visto": vision.get("objeto")}).get("objeto")
     return foto, vision, lidar
+
+
+def _mision_propia():
+    """Hay una mision (no el mando manual): ella toma y publica sus propias fotos."""
+    return en_curso.is_set() and not _mando_activo()
+
+
+def _camara_viva():
+    """Sin mision, y tambien con el mando manual, la camara sigue mirando: foto -> VLM ->
+    cajas con nombre en el panel. Solo lee; nunca mueve el carro ni toca su permiso."""
+    pausa = CAMARA_PAUSA
+    while True:
+        time.sleep(pausa)
+        if _mision_propia():
+            pausa = 1.0
+            continue
+        try:
+            foto = _llamar("robot", "/captura", timeout=6).get("imagen")
+            vision = _llamar("vlm", "/ver", {"objeto": "", "imagen": foto}, timeout=40)
+            _estado_actual, lidar = _estado()
+            if _mision_propia():
+                continue
+            _percepcion("", foto, vision, lidar, {"accion": "en vivo", "fuente": "camara",
+                                                  "motivo": "Camara en vivo: detecta sin moverse"})
+            pausa = CAMARA_PAUSA
+        except Caido:
+            pausa = 3.0
 
 
 def _publicar_seguro(**cambios):
@@ -445,4 +477,6 @@ if __name__ == "__main__":
     if not TOKEN or not all(URLS.values()):
         raise SystemExit("Faltan TOKEN o las direcciones de los servicios")
     al_apagar(_parar_robot)
+    if CAMARA_VIVA:
+        threading.Thread(target=_camara_viva, daemon=True).start()
     servir(Orquestador, PUERTO)

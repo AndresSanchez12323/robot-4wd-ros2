@@ -96,10 +96,14 @@ def extraer(texto):
 
 
 def mensaje(objeto, imagen, pistas=None):
-    nombres = [objeto]
-    if isinstance(pistas, list):
-        nombres.extend(pista.strip() for pista in pistas if isinstance(pista, str) and pista.strip())
-    alias = ", ".join(nombres[:8])
+    """Sin objeto (camara en vivo) solo detecta: ninguno sale como objetivo."""
+    if objeto:
+        nombres = [objeto]
+        if isinstance(pistas, list):
+            nombres.extend(pista.strip() for pista in pistas if isinstance(pista, str) and pista.strip())
+        pedido = "Objeto pedido: " + ", ".join(nombres[:8]) + ". Detecta los objetos y marca el pedido."
+    else:
+        pedido = "No hay objeto pedido: detecta los objetos que se ven, todos con es_objetivo false."
     return {
         "temperature": 0,
         "max_tokens": 700,
@@ -117,7 +121,7 @@ def mensaje(objeto, imagen, pistas=None):
             )},
             {"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + imagen}},
-                {"type": "text", "text": "Objeto pedido: " + alias + ". Detecta los objetos y marca el pedido."},
+                {"type": "text", "text": pedido},
             ]},
         ],
     }
