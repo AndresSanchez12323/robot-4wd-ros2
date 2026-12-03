@@ -37,20 +37,35 @@ ultimo = {"estado": None, "hora": 0.0}
 mando = {"izq": 0, "der": 0, "hora": None}
 
 
-def _leer_carro(timeout=1.5):
-    # El S3 atiende de a una peticion. Si el latido y la foto salen juntos, una espera o falla.
-    with enlace:
-        try:
-            with urlopen(CARRO_URL + "/estado", timeout=timeout) as respuesta:
-                estado = json.loads(respuesta.read(200_000).decode())
-        except (OSError, ValueError, json.JSONDecodeError):
-            estado = None
+def _mando_en_uso():
+    with candado:
+        hora = mando["hora"]
+    return hora is not None and time.monotonic() - hora <= MANDO_VIGENTE
+
+
+def _anotar_estado(estado, conservar=False):
     if not isinstance(estado, dict):
+        if conservar:
+            return _reciente(edad=2)
         estado = None
     with candado:
         ultimo["estado"] = estado
         ultimo["hora"] = time.monotonic()
     return estado
+
+
+def _pedir_estado(timeout):
+    try:
+        with urlopen(CARRO_URL + "/estado", timeout=timeout) as respuesta:
+            return json.loads(respuesta.read(200_000).decode())
+    except (OSError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def _leer_carro(timeout=1.5):
+    # El S3 atiende de a una peticion. Si el latido y la foto salen juntos, una espera o falla.
+    with enlace:
+        return _anotar_estado(_pedir_estado(timeout))
 
 
 def _reciente(edad=1.5):
@@ -106,8 +121,22 @@ def _parar():
 
 
 def _guardia():
-    """Mantiene fresco el estado y para el carro si se mueve sin permiso."""
+    """Mantiene fresco el estado y para el carro si se mueve sin permiso.
+    Con el mando no espera al estado: si el enlace esta libre lo refresca, si no, lo deja al stick."""
     while True:
+        if _mando_en_uso():
+            if enlace.acquire(blocking=False):
+                try:
+                    estado = _anotar_estado(_pedir_estado(0.2), conservar=True)
+                finally:
+                    enlace.release()
+            else:
+                estado = _reciente(edad=2)
+            if not permiso.vigente() or permiso.recien_vencido():
+                _olvidar_mando()
+                _parar()
+            time.sleep(0.2)
+            continue
         estado = _leer_carro()
         if permiso.recien_vencido() or (not permiso.vigente() and en_marcha(estado)):
             _parar()
@@ -161,13 +190,18 @@ class Robot(Base):
                                   "lidar": resumen_lidar(estado)})
             return
         if ruta == "/estado":
-            estado = _leer_carro()
+            estado = _reciente(edad=2) if _mando_en_uso() else None
+            if estado is None:
+                estado = _leer_carro()
             if estado is None:
                 self.rechazar(503, "carro sin enlace")
                 return
             responder(self, 200, {"sano": robot_util(estado), "estado": estado, "lidar": resumen_lidar(estado)})
             return
         if ruta == "/captura":
+            if _mando_en_uso():
+                self.rechazar(503, "mando en uso")
+                return
             try:
                 imagen = _captura()
             except (OSError, ValueError):

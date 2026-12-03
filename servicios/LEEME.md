@@ -127,6 +127,8 @@ El control vibra cuando el LiDAR siente algo muy cerca. Aun manejando a mano, el
 
 El carro para solo si: se suelta el mando, se desconecta el control, se cambia de pestaña, la página deja de mandar órdenes 0,6 s, el S3 no recibe orden en 0,4 s, vence el permiso del orquestador (1,5 s) o se apaga cualquier microservicio. Como por internet una orden puede tardar más de 0,4 s, el `robot` del Victus repite la última cada 150 ms, pero solo mientras sigan llegando órdenes nuevas (0,7 s) y el permiso esté vigente.
 
+Con el mando la cámara en vivo se apaga: no hay fotos ni modelo en ese enlace. La página entrega la velocidad al momento y el orquestador le manda al carro solo la última, sin hacer fila con las anteriores.
+
 Necesita el firmware **1.7** en el S3 (ver abajo). Con 1.6, el panel dice «flashear 1.7» y el carro no se mueve con el mando.
 
 ## Antes de arrancar los contenedores

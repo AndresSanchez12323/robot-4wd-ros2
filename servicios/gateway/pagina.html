@@ -800,7 +800,9 @@ $('copiar').onclick = async () => {
 
 /* ---------- mando PS4 (API Gamepad del navegador) ----------
    El control se empareja por Bluetooth con ESTE equipo. Cada 120 ms se manda la velocidad de
-   cada lado (-140..140). Si deja de llegar, el orquestador suelta el mando en 0,6 s y el S3 para
+   cada lado (-140..140). La página no espera a que la orden llegue al carro: manda la última
+   y, si el stick cambió mientras iba la anterior, manda la nueva enseguida. Con el mando no
+   se piden fotos. Si deja de llegar, el orquestador suelta el mando en 0,6 s y el S3 para
    solo en 0,4 s. El modo autónomo no cambia: este es un modo aparte. */
 const B = {X:0, CIRCULO:1, CUADRADO:2, TRIANGULO:3, L1:4, R1:5, L2:6, R2:7, SHARE:8, OPTIONS:9, L3:10, R3:11, ARRIBA:12, ABAJO:13, IZQ:14, DER:15, PS:16, PAD:17};
 const NIVELES = [{n:'Lenta', max:80}, {n:'Media', max:110}, {n:'Rápida', max:140}];
@@ -872,12 +874,16 @@ $('mandoActivar').onclick = () => activarManual(!manual);
 async function enviar(){
   if (!manual || enviando) return;
   enviando = true;
+  const izq = salida.izq, der = salida.der;
   try{
-    const {manejar:r} = await gql('mutation($i:Int!,$d:Int!){ manejar(izq:$i, der:$d){ ok detalle } }', {i:salida.izq, d:salida.der});
+    const {manejar:r} = await gql('mutation($i:Int!,$d:Int!){ manejar(izq:$i, der:$d){ ok detalle } }', {i:izq, d:der});
     if (r.ok){ sinRespuesta = 0; estadoMando(salida.izq || salida.der ? 'aviso' : 'ok', salida.izq || salida.der ? 'Manejando' : 'Manual listo'); }
     else { estadoMando('mal', r.detalle); if (++sinRespuesta > 15){ aviso('El carro no acepta el mando: ' + r.detalle); activarManual(false); } }
   }catch(e){ estadoMando('mal', 'Sin respuesta'); if (++sinRespuesta > 15) activarManual(false); }
-  finally{ enviando = false; }
+  finally{
+    enviando = false;
+    if (manual && (salida.izq !== izq || salida.der !== der)) enviar();
+  }
 }
 setInterval(enviar, 120);
 
@@ -890,7 +896,7 @@ function alPulsar(i){
   if (i === B.CIRCULO){ activarManual(false); $('parar').click(); }
   else if (i === B.OPTIONS) activarManual(!manual);
   else if (i === B.CUADRADO){ nivel = (nivel + 1) % NIVELES.length; localStorage.setItem('nivel', nivel); pintarNiveles(); }
-  else if (i === B.X) $('mirar').click();
+  else if (i === B.X && !manual) $('mirar').click();
   else if (i === B.TRIANGULO) activarManual(false).then(() => $('ir').click());
   else if (i === B.SHARE){ escala = escala >= 4000 ? 1000 : escala * 2; localStorage.setItem('escala', escala); dibujarRadar(); }
 }

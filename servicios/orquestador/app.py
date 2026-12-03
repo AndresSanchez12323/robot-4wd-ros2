@@ -8,8 +8,8 @@ Mientras dura la mision corren dos hilos:
 El mando manual (control de PS4 en la pagina) es la otra saga: usa el mismo permiso y el
 mismo vigilante, y ademas se suelta solo si el mando deja de mandar ordenes por 0,6 s.
 
-Camara en vivo: fuera de una mision, un hilo toma fotos sin parar y el VLM marca con cajas
-todo lo que ve (CAMARA_VIVA=0 lo apaga). Solo lee: no mueve el carro.
+Camara en vivo: fuera de una mision y fuera del mando, un hilo toma fotos y el VLM marca
+con cajas lo que ve (CAMARA_VIVA=0 lo apaga). Con el mando no mira: el stick tiene el enlace.
 """
 
 import os
@@ -48,6 +48,7 @@ en_curso = threading.Event()
 detener = threading.Event()
 motivo = {"texto": ""}
 mando = {"fin": None, "ultimo": 0.0}
+mando_vel = {"izq": 0, "der": 0, "nueva": False, "fallos": 0}
 
 
 def viene_del_gateway(handler):
@@ -131,20 +132,27 @@ def _mision_propia():
     return en_curso.is_set() and not _mando_activo()
 
 
+def _camara_ocupada():
+    """Mision o mando: nadie mas pide fotos. Con el stick el enlace es solo para las ruedas."""
+    return _mision_propia() or _mando_activo()
+
+
 def _camara_viva():
-    """Sin mision, y tambien con el mando manual, la camara sigue mirando: foto -> VLM ->
-    cajas con nombre en el panel. Solo lee; nunca mueve el carro ni toca su permiso."""
+    """Sin mision y sin mando, la camara sigue mirando: foto -> VLM -> cajas en el panel.
+    Solo lee; nunca mueve el carro ni toca su permiso."""
     pausa = CAMARA_PAUSA
     while True:
         time.sleep(pausa)
-        if _mision_propia():
-            pausa = 1.0
+        if _camara_ocupada():
+            pausa = 0.2
             continue
         try:
             foto = _llamar("robot", "/captura", timeout=6).get("imagen")
+            if _camara_ocupada():
+                continue
             vision = _detectar("", foto) or _llamar("vlm", "/ver", {"objeto": "", "imagen": foto}, timeout=40)
             _estado_actual, lidar = _estado()
-            if _mision_propia():
+            if _camara_ocupada():
                 continue
             _percepcion("", foto, vision, lidar, {"accion": "en vivo", "fuente": "camara",
                                                   "motivo": "Camara en vivo: detecta sin moverse"})
@@ -229,6 +237,38 @@ def _soltar_mando(fin, texto):
     _publicar_seguro(estado="detenida", detalle=texto, accion="parar")
 
 
+def _empujar_mando(fin):
+    """Manda al carro la ultima velocidad, sin encolar las anteriores. La pagina no espera
+    el viaje hasta el S3: este hilo lo hace y, si el stick cambio mientras tanto, manda la nueva."""
+    ultimo_envio = 0.0
+    while not fin.is_set():
+        ahora = time.monotonic()
+        with candado:
+            if mando["fin"] is not fin:
+                return
+            nueva = mando_vel["nueva"]
+            izq, der = mando_vel["izq"], mando_vel["der"]
+            # Sin un valor del stick todavia no se manda un 0 que encolaria el enlace.
+            repetir = ultimo_envio > 0 and ahora - ultimo_envio >= 0.2
+            if nueva or repetir:
+                mando_vel["nueva"] = False
+                nueva = True
+        if not nueva:
+            fin.wait(0.02)
+            continue
+        try:
+            _llamar("robot", "/orden", {"accion": "manual", "izq": izq, "der": der}, timeout=1.2)
+        except Caido:
+            with candado:
+                mando_vel["fallos"] += 1
+                mando_vel["nueva"] = True
+            fin.wait(0.05)
+        else:
+            ultimo_envio = time.monotonic()
+            with candado:
+                mando_vel["fallos"] = 0
+
+
 def _cuidar_mando(fin):
     """Suelta el mando si deja de llegar ordenes o si algo pidio parar."""
     while not fin.wait(0.1):
@@ -263,6 +303,8 @@ def _empezar_mando():
     with candado:
         mando["fin"] = fin
         mando["ultimo"] = time.monotonic()
+        mando_vel.update(izq=0, der=0, nueva=False, fallos=0)
+    threading.Thread(target=_empujar_mando, args=(fin,), daemon=True).start()
     threading.Thread(target=_renovar_permiso, args=(fin,), daemon=True).start()
     threading.Thread(target=_vigilar, args=(fin,), daemon=True).start()
     threading.Thread(target=_cuidar_mando, args=(fin,), daemon=True).start()
@@ -476,9 +518,9 @@ class Orquestador(Base):
             return
         with candado:
             mando["ultimo"] = time.monotonic()
-        try:
-            _llamar("robot", "/orden", {"accion": "manual", "izq": izq, "der": der}, timeout=1.5)
-        except Caido:
+            mando_vel.update(izq=izq, der=der, nueva=True)
+            fallos = mando_vel["fallos"]
+        if fallos >= 3:
             self.rechazar(503, "el carro no acepto la orden")
             return
         responder(self, 200, {"sano": True, "izq": izq, "der": der})
