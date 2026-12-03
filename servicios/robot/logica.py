@@ -75,6 +75,30 @@ def captura_valida(tipo, bruto):
     return tipo == "image/jpeg" and 4 <= len(bruto) <= 1_200_000 and bruto.startswith(b"\xff\xd8")
 
 
+def achicar_jpeg(datos, lado=640, calidad=70):
+    """Baja la foto al tamaño que usa YOLO. Si no se puede, devuelve la original."""
+    if not isinstance(datos, (bytes, bytearray)) or len(datos) < 4:
+        return datos
+    try:
+        import io
+        from PIL import Image
+        imagen = Image.open(io.BytesIO(datos))
+        imagen = imagen.convert("RGB")
+        ancho, alto = imagen.size
+        mayor = max(ancho, alto)
+        if mayor > lado:
+            escala = lado / float(mayor)
+            imagen = imagen.resize((max(1, int(ancho * escala)), max(1, int(alto * escala))), Image.BILINEAR)
+        salida = io.BytesIO()
+        imagen.save(salida, format="JPEG", quality=calidad)
+        nuevo = salida.getvalue()
+    except Exception:
+        return bytes(datos)
+    if not nuevo.startswith(b"\xff\xd8") or len(nuevo) >= len(datos):
+        return bytes(datos)
+    return nuevo
+
+
 def _medida(mapa, indice):
     a, b = mapa[2 * indice], mapa[2 * indice + 1]
     if not a:

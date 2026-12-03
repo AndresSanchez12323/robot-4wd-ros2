@@ -18,7 +18,7 @@ from detector.logica import armar, clases_para
 
 TOKEN = os.environ.get("TOKEN", "")
 PUERTO = int(os.environ.get("PUERTO", "8080"))
-PESOS = os.environ.get("DETECTOR_PESOS", "/app/pesos/yolov8l-worldv2.pt")
+PESOS = os.environ.get("DETECTOR_PESOS", "/app/pesos/yolov8s-worldv2.pt")
 TAMANO = int(os.environ.get("DETECTOR_TAMANO", "640"))
 EXIGIR_GPU = os.environ.get("EXIGIR_GPU", "1") == "1"
 

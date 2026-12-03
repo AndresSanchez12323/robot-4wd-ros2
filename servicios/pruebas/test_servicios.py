@@ -13,8 +13,8 @@ from catalogo.logica import cargar, nombre_visto, pistas_de, valido
 from comun.servicio import token_valido
 from llm.logica import catalogo_valido, normalizar
 from monitor.logica import revisar
-from orquestador.logica import Vigia, llegada, seguir_busqueda
-from robot.logica import Permiso, en_marcha, resumen_lidar, robot_util
+from orquestador.logica import Vigia, confirmar_con_vlm, llegada, seguir_busqueda
+from robot.logica import Permiso, achicar_jpeg, en_marcha, resumen_lidar, robot_util
 from vla.logica import decidir, objetos_lidar
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, mensaje, ver
 from detector.logica import armar, clases_para
@@ -311,6 +311,18 @@ class Vision(unittest.TestCase):
 
 
 class Mision(unittest.TestCase):
+
+    def test_yolo_seguro_no_pide_el_modelo_grande(self):
+        seguro = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.8}]}
+        self.assertFalse(confirmar_con_vlm(seguro, True))
+        duda = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.2}]}
+        self.assertTrue(confirmar_con_vlm(duda, False))
+        nada = {"visible": False, "objetos": []}
+        self.assertFalse(confirmar_con_vlm(nada, False))
+        self.assertTrue(confirmar_con_vlm(nada, True))
+        self.assertTrue(confirmar_con_vlm(None, False))
+        bruto = b"\xff\xd8" + b"\x10" * 300 + b"\xff\xd9"
+        self.assertEqual(achicar_jpeg(bruto), bruto)
 
     def test_lidar_cerca_y_pared(self):
         mapa = [2000] * 72

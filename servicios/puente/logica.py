@@ -11,7 +11,7 @@ import time
 from collections import deque
 
 CONECTADO_SEGUNDOS = 3.0
-RUTAS = ("/salud", "/telemetria", "/estado", "/captura", "/permiso", "/soltar", "/orden")
+RUTAS = ("/salud", "/telemetria", "/estado", "/captura", "/mirar", "/permiso", "/soltar", "/orden")
 CABECERAS = ("Authorization", "Content-Type", "X-Entrada")
 
 

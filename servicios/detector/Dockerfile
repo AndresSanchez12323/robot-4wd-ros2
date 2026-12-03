@@ -8,8 +8,8 @@ WORKDIR /app
 ENV HOME=/app YOLO_CONFIG_DIR=/app/config PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1
 # Pesos y codificador de texto (CLIP) dentro de la imagen: al arrancar no se descarga nada.
 RUN mkdir -p /app/pesos /app/config && cd /app/pesos \
-    && python -c "from ultralytics import YOLO; m = YOLO('yolov8l-worldv2.pt'); m.set_classes(['bottle'])" \
-    && test -s /app/pesos/yolov8l-worldv2.pt \
+    && python -c "from ultralytics import YOLO; m = YOLO('yolov8s-worldv2.pt'); m.set_classes(['bottle'])" \
+    && test -s /app/pesos/yolov8s-worldv2.pt \
     && chown -R nobody /app
 COPY --chmod=0755 comun /app/comun
 COPY --chmod=0755 detector /app/detector

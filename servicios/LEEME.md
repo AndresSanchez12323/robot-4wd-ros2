@@ -41,8 +41,10 @@ En un salón de universidad se pueden pedir, además: cuaderno 17, lápiz 18, es
 
 En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaza al modelo de 2B, que no cabe bien en la RTX 3050. El mismo modelo atiende al LLM y al VLM. Para que cada foto tarde menos, el servidor usa un solo contexto de 4096, flash attention y como máximo 512 tokens de imagen. El VLM pide como máximo 6 cajas.
 
+YOLO-World pequeño corre en el Victus, junto a la cámara. La foto se achica a 640 px antes de salir del Victus. Si YOLO marca el objeto con 0,45 o más de seguridad, el carro usa esa caja y no espera al modelo grande. Si duda, o si lleva tres fotos sin verlo, el modelo grande mira esa misma foto. Si YOLO está apagado, todo lo mira el modelo grande.
+
 1. **LLM.** Entiende la frase. Si el objeto no está en el catálogo, igual lo acepta como nombre libre («ve al peluche»).
-2. **VLM (detección).** Pide al modelo todas las cajas `bbox_2d` de la foto, en escala 0-1000, y cuál es la del objeto pedido. La página las dibuja con su nombre; la del objetivo sale en verde con ★.
+2. **YOLO y, si duda, el VLM.** Los dos devuelven cajas `bbox_2d` en escala 0-1000. La página las dibuja con su nombre; la del objetivo sale en verde con ★.
 3. **VLA (fusión cámara + LiDAR).**
    - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.
    - El LiDAR da la distancia real: el eco más cercano dentro del ancho de la caja.

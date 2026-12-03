@@ -2,6 +2,34 @@
 
 ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
 PWM_MANDO = 140
+# Por debajo de esto YOLO no manda el carro: el modelo grande mira la misma foto.
+UMBRAL_SEGURO = 0.45
+
+
+def confianza_objetivo(vision):
+    """Seguridad de la caja marcada como objetivo. 0 si no hay objetivo."""
+    if not isinstance(vision, dict) or vision.get("visible") is not True:
+        return 0.0
+    objetos = vision.get("objetos")
+    if not isinstance(objetos, list):
+        return 0.0
+    for obj in objetos:
+        if not isinstance(obj, dict) or obj.get("objetivo") is not True:
+            continue
+        valor = obj.get("confianza")
+        if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+            return float(valor)
+        return 0.0
+    return 0.0
+
+
+def confirmar_con_vlm(vision, consultar):
+    """True si esta foto tiene que pasar por el modelo grande antes de mover el carro."""
+    if not isinstance(vision, dict):
+        return True
+    if vision.get("visible") is True:
+        return confianza_objetivo(vision) < UMBRAL_SEGURO
+    return bool(consultar)
 
 
 def velocidades_mando(datos):

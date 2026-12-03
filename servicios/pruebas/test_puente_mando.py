@@ -82,6 +82,7 @@ class PuenteCola(unittest.TestCase):
 
     def test_rutas_y_respuestas(self):
         self.assertTrue(ruta_permitida("/orden"))
+        self.assertTrue(ruta_permitida("/mirar"))
         self.assertFalse(ruta_permitida("/puente/siguiente"))
         self.assertFalse(ruta_permitida("/../etc"))
         self.assertTrue(respuesta_valida({"id": "1", "codigo": 200, "tipo": "a", "cuerpo": ""}))

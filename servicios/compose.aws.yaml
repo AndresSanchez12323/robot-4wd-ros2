@@ -62,15 +62,6 @@ services:
     gpus: all
     environment:
       CAPAS_EN_GPU: "99"
-  # Detector rapido (YOLO-World): milisegundos por foto. El VLM queda para confirmar.
-  detector:
-    build:
-      context: .
-      dockerfile: detector/Dockerfile
-    restart: unless-stopped
-    gpus: all
-    environment:
-      TOKEN: ${TOKEN:?}
 
   puente:
     <<: *python
@@ -117,7 +108,6 @@ services:
       VLM_URL: http://vlm:8080
       GPU_URL: http://gpu:8080
       VLA_URL: http://vla:8080
-      DETECTOR_URL: http://detector:8080
       PUENTE_URL: http://puente:8080/puente
       ROBOT_URL: http://puente:8080
   orquestador:
@@ -130,7 +120,6 @@ services:
       LLM_URL: http://llm:8080
       VLM_URL: http://vlm:8080
       VLA_URL: http://vla:8080
-      DETECTOR_URL: http://detector:8080
       ROBOT_URL: http://puente:8080
       CATALOGO_URL: http://catalogo:8080
       BITACORA_URL: http://bitacora:8080
@@ -140,7 +129,6 @@ services:
       - bitacora
       - puente
       - vla
-      - detector
       - monitor
   gateway:
     build:

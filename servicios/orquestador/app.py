@@ -20,7 +20,8 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from comun.servicio import Base, al_apagar, leer_json, pedir, responder, servir, token_valido
-from orquestador.logica import ACCIONES, Vigia, llegada, seguir_busqueda, velocidades_mando
+from orquestador.logica import (ACCIONES, Vigia, confirmar_con_vlm, llegada, seguir_busqueda,
+                                 velocidades_mando)
 
 TOKEN = os.environ.get("TOKEN", "")
 URLS = {nombre: os.environ.get(nombre.upper() + "_URL", "").rstrip("/")
@@ -113,17 +114,26 @@ def _vlm(nombre, foto, pistas):
 
 
 def _mirar(nombre, pistas, consultar_vlm=True):
-    """Foto -> detector (milisegundos) -> nombre del catalogo. No mueve el carro.
-    El VLM mira solo si el detector no esta, o si no vio el objetivo y consultar_vlm lo pide."""
-    _estado_actual, lidar = _estado()
-    foto = _llamar("robot", "/captura", timeout=6).get("imagen")
-    vision = _detectar(nombre, foto, pistas)
-    if vision is not None:
-        vision["fuente_vision"] = "detector"
-    if vision is None or (not vision.get("visible") and consultar_vlm):
+    """El Victus saca la foto, la achica y la pasa por YOLO. El modelo grande mira la misma
+    foto solo si YOLO no contesto, si dudo, o si lleva varios pasos sin ver el objetivo."""
+    paquete = _llamar("robot", "/mirar", {"objetivo": nombre, "pistas": pistas}, timeout=8)
+    foto = paquete.get("imagen")
+    if not isinstance(foto, str) or not foto:
+        raise Caido("robot")
+    vision = paquete.get("vision") if isinstance(paquete.get("vision"), dict) else None
+    if vision is None:
+        vision = _detectar(nombre, foto, pistas)
+        if vision is not None:
+            vision["fuente_vision"] = "detector"
+    if confirmar_con_vlm(vision, consultar_vlm):
         vision = _vlm(nombre, foto, pistas)
+    elif vision is not None and not vision.get("fuente_vision"):
+        vision["fuente_vision"] = "detector"
     vision["objeto"] = _llamar("catalogo", "/reconocer",
                                {"destino": nombre, "visto": vision.get("objeto")}).get("objeto")
+    lidar = paquete.get("lidar") if isinstance(paquete.get("lidar"), dict) else None
+    if lidar is None:
+        _estado_actual, lidar = _estado()
     return foto, vision, lidar
 
 
@@ -147,11 +157,18 @@ def _camara_viva():
             pausa = 0.2
             continue
         try:
-            foto = _llamar("robot", "/captura", timeout=6).get("imagen")
+            paquete = _llamar("robot", "/mirar", {"objetivo": "", "pistas": []}, timeout=8)
             if _camara_ocupada():
                 continue
-            vision = _detectar("", foto) or _llamar("vlm", "/ver", {"objeto": "", "imagen": foto}, timeout=40)
-            _estado_actual, lidar = _estado()
+            foto = paquete.get("imagen")
+            vision = paquete.get("vision") if isinstance(paquete.get("vision"), dict) else None
+            if vision is None and isinstance(foto, str):
+                vision = _detectar("", foto) or _llamar("vlm", "/ver", {"objeto": "", "imagen": foto}, timeout=40)
+            if not isinstance(vision, dict):
+                continue
+            lidar = paquete.get("lidar") if isinstance(paquete.get("lidar"), dict) else None
+            if lidar is None:
+                _estado_actual, lidar = _estado()
             if _camara_ocupada():
                 continue
             _percepcion("", foto, vision, lidar, {"accion": "en vivo", "fuente": "camara",

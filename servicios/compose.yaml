@@ -91,6 +91,7 @@ services:
     environment:
       <<: *token
       CARRO_URL: ${ROBOT_URL:-http://192.168.4.1}
+      DETECTOR_URL: http://detector:8080
 
   vla:
     <<: *python

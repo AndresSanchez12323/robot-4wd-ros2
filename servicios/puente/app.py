@@ -22,7 +22,7 @@ puente = Puente()
 
 
 def _espera(ruta):
-    return 12.0 if ruta == "/captura" else 6.0
+    return 12.0 if ruta in ("/captura", "/mirar") else 6.0
 
 
 class Manejador(Base):

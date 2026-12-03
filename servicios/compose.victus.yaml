@@ -1,13 +1,21 @@
 name: robot-victus
 
-# Lo unico que corre en el Victus cuando el panel esta en AWS: el servicio robot (habla con el
-# ESP32-S3 por el WiFi del carro) y el agente del puente (llama a AWS por HTTPS, saliente).
-# No abre puertos. Necesita en servicios/.env:
+# En el Victus, junto al carro: el servicio robot, YOLO y el agente del puente (llama a AWS
+# por HTTPS, saliente). No abre puertos. Necesita en servicios/.env:
 #   TOKEN=<el mismo de AWS>   PUENTE_URL=https://<dominio>/puente   ROBOT_URL=http://192.168.4.1
 #
 #   docker compose -f compose.victus.yaml up -d --build
 
 services:
+  detector:
+    build:
+      context: .
+      dockerfile: detector/Dockerfile
+    restart: unless-stopped
+    gpus: all
+    environment:
+      TOKEN: ${TOKEN:?}
+      EXIGIR_GPU: "1"
   robot:
     build:
       context: .
@@ -16,6 +24,9 @@ services:
     environment:
       TOKEN: ${TOKEN:?}
       CARRO_URL: ${ROBOT_URL:-http://192.168.4.1}
+      DETECTOR_URL: http://detector:8080
+    depends_on:
+      - detector
 
   agente:
     build:

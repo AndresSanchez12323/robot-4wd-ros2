@@ -15,12 +15,13 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from comun.servicio import Base, al_apagar, leer_json, responder, servir, token_valido
-from robot.logica import (ACCIONES, Permiso, captura_valida, en_marcha, mando_disponible, resumen_lidar,
-                          robot_util, velocidades)
+from comun.servicio import Base, al_apagar, leer_json, pedir, responder, servir, token_valido
+from robot.logica import (ACCIONES, Permiso, achicar_jpeg, captura_valida, en_marcha, mando_disponible,
+                          resumen_lidar, robot_util, velocidades)
 
 TOKEN = os.environ.get("TOKEN", "")
 CARRO_URL = os.environ.get("CARRO_URL", "").rstrip("/")
+DETECTOR_URL = os.environ.get("DETECTOR_URL", "").rstrip("/")
 PUERTO = int(os.environ.get("PUERTO", "8080"))
 PERMISO_SEGUNDOS = float(os.environ.get("PERMISO_SEGUNDOS", "1.5"))
 CADENCIA = 0.4
@@ -162,7 +163,20 @@ def _captura():
             tipo = respuesta.headers.get_content_type()
     if not captura_valida(tipo, bruto):
         raise ValueError("captura")
-    return base64.b64encode(bruto).decode("ascii")
+    return base64.b64encode(achicar_jpeg(bruto)).decode("ascii")
+
+
+def _vision_local(imagen, objetivo, pistas):
+    """YOLO en este equipo. None si no esta: el orquestador usa el modelo grande."""
+    if not DETECTOR_URL:
+        return None
+    codigo, datos = pedir(DETECTOR_URL + "/detectar",
+                          {"objetivo": objetivo, "imagen": imagen, "pistas": pistas},
+                          token=TOKEN, timeout=4, limite=200_000)
+    if codigo == 200 and isinstance(datos, dict) and datos.get("sano"):
+        datos["fuente_vision"] = "detector"
+        return datos
+    return None
 
 
 class Robot(Base):
@@ -215,6 +229,31 @@ class Robot(Base):
         ruta = self.ruta()
         if not token_valido(self, TOKEN):
             self.rechazar(401, "token")
+            return
+        if ruta == "/mirar":
+            if _mando_en_uso():
+                self.rechazar(503, "mando en uso")
+                return
+            try:
+                datos = leer_json(self, 4_000)
+            except ValueError as exc:
+                self.rechazar(400, str(exc))
+                return
+            objetivo = datos.get("objetivo") or ""
+            pistas = datos.get("pistas") if isinstance(datos.get("pistas"), list) else []
+            if not isinstance(objetivo, str) or len(objetivo) > 40:
+                self.rechazar(400, "objetivo")
+                return
+            try:
+                imagen = _captura()
+            except (OSError, ValueError):
+                self.rechazar(503, "sin captura")
+                return
+            estado = _leer_carro()
+            responder(self, 200, {
+                "sano": True, "imagen": imagen, "vision": _vision_local(imagen, objetivo.strip(), pistas),
+                "estado": estado, "lidar": resumen_lidar(estado) if isinstance(estado, dict) else None,
+            })
             return
         if ruta == "/permiso":
             permiso.renovar()
