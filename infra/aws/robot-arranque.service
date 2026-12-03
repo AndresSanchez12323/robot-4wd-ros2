@@ -1,0 +1,12 @@
+[Unit]
+Description=Robot: IP fija y despliegue del ultimo commit de main en cada encendido
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+# simple y no oneshot: deploy.sh espera a que cloud-init termine, y un oneshot frenaria el arranque.
+Type=simple
+ExecStart=/bin/bash /opt/robot/arranque.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -169,7 +169,8 @@ resource "aws_iam_instance_profile" "gpu" {
 }
 # Una sola maquina con GPU, pero el grupo elige zona y tipo donde AWS tenga capacidad.
 # Apagar: aws autoscaling set-desired-capacity --auto-scaling-group-name easo-robot-modelos --desired-capacity 0
-# Encender: lo mismo con 1. Al apagar se borra el disco (no cobra); al encender se despliega solo.
+# Encender: lo mismo con 1. Al apagar la maquina queda detenida en el grupo en espera con su disco
+# (solo cobra el disco); al encender arranca, toma la IP fija y despliega el ultimo commit de main.
 resource "aws_launch_template" "gpu" {
   name                   = local.name
   image_id               = data.aws_ssm_parameter.ami.value
@@ -199,13 +200,29 @@ resource "aws_launch_template" "gpu" {
     resource_type = "volume"
     tags          = { Name = local.name }
   }
+  # cloud-init corre esto solo en el primer encendido: deja los scripts y una unidad de systemd
+  # que hace el arranque real (arranque.sh) en ese y en cada encendido siguiente.
   user_data = base64encode(join("\n", [
+    "#!/bin/bash",
+    "set -euo pipefail",
+    "install -d -m 0700 /opt/robot",
+    "printf '%s\\n' '${one(aws_eip.gpu[*].allocation_id)}' >/opt/robot/eip-id",
+    "cat >/opt/robot/bootstrap.sh <<'FIN_BOOTSTRAP'",
     file("${path.module}/bootstrap.sh"),
-    "EIP_ID='${one(aws_eip.gpu[*].allocation_id)}'",
+    "FIN_BOOTSTRAP",
     "cat >/opt/robot/deploy-inicial.sh <<'FIN_DEPLOY'",
     file("${path.module}/deploy.sh"),
     "FIN_DEPLOY",
+    "cat >/opt/robot/arranque.sh <<'FIN_ARRANQUE'",
     file("${path.module}/arranque.sh"),
+    "FIN_ARRANQUE",
+    "chmod 0700 /opt/robot/*.sh",
+    "cat >/etc/systemd/system/robot-arranque.service <<'FIN_UNIDAD'",
+    file("${path.module}/robot-arranque.service"),
+    "FIN_UNIDAD",
+    "systemctl daemon-reload",
+    "systemctl enable robot-arranque.service",
+    "systemctl start --no-block robot-arranque.service",
   ]))
 }
 resource "aws_autoscaling_group" "gpu" {
@@ -233,6 +250,16 @@ resource "aws_autoscaling_group" "gpu" {
           instance_type = override.value
         }
       }
+    }
+  }
+  # Grupo en espera: al apagar (deseado 0) la maquina se detiene en vez de borrarse, con el modelo
+  # en su disco. Al encender arranca en 3-5 min en vez de ~20. Si AWS no tiene capacidad para
+  # ese tipo en esa zona, el grupo crea una maquina nueva con los otros tipos (arranque lento).
+  warm_pool {
+    pool_state = "Stopped"
+    min_size   = 0
+    instance_reuse_policy {
+      reuse_on_scale_in = true
     }
   }
   tag {

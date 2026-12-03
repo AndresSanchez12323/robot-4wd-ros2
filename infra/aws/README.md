@@ -48,15 +48,15 @@ docker compose -f compose.yaml -f compose.victus-aws.yaml up -d --build gateway
 
 La misión continúa en http://localhost:4000/. Comprueba que los servicios estén listos antes de enviar órdenes. Para volver al modo local, levanta el Compose habitual con los perfiles `modelos` y `llm-local`.
 
-La máquina con GPU la crea el grupo de Auto Scaling **easo-robot-modelos** (una sola máquina). Si AWS no tiene capacidad, prueba en orden `g6.xlarge`, `g5.xlarge` y `g6e.xlarge` (todas con 24 GB o más de VRAM) en cualquier zona. Al arrancar, la máquina toma la IP elástica y despliega sola el último `main`; su ID cambia cada vez, por eso el workflow la busca por la etiqueta `Name`.
+La máquina con GPU la crea el grupo de Auto Scaling **easo-robot-modelos** (una sola máquina). Si AWS no tiene capacidad, prueba en orden `g6.xlarge`, `g5.xlarge` y `g6e.xlarge` (todas con 24 GB o más de VRAM) en cualquier zona. En cada encendido, la máquina toma la IP elástica y despliega sola el último `main` (`arranque.sh`, que corre como `robot-arranque.service`). El workflow la busca por la etiqueta `Name` porque su ID puede cambiar.
 
 Se cobra mientras está encendida, incluso entre misiones. Encender y apagar:
 
 ```powershell
-# Encender (tarda unos 15 minutos en quedar en línea: instala, descarga el modelo y despliega solo)
+# Encender (3-5 minutos si la máquina estaba en espera; unos 20 si hay que crear una nueva)
 aws autoscaling set-desired-capacity --auto-scaling-group-name easo-robot-modelos --desired-capacity 1 --profile bot-trending --region us-east-1
-# Apagar (se borra la máquina y su disco: no cobra nada más que la IP fija)
+# Apagar (la máquina queda detenida en el grupo en espera: solo cobra su disco y la IP fija)
 aws autoscaling set-desired-capacity --auto-scaling-group-name easo-robot-modelos --desired-capacity 0 --profile bot-trending --region us-east-1
 ```
 
-Al apagar se borran la máquina y su disco. Un push con la máquina apagada no falla: el workflow avisa y la próxima máquina despliega ese commit al arrancar.
+El grupo tiene un **grupo en espera** (warm pool) con la máquina detenida: al apagar no se borra, conserva el modelo de 18 GB en su disco de 150 GB (unos 12 USD al mes). Al encender arranca esa misma máquina y no descarga nada. Si AWS no tiene capacidad para su tipo en su zona, el grupo crea una máquina nueva con los otros tipos y ese arranque vuelve a tardar unos 20 minutos. Un push con la máquina apagada no falla: el workflow avisa y la máquina despliega ese commit al encender.
