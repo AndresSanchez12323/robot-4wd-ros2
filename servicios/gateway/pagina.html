@@ -465,7 +465,7 @@ main{display:grid;gap:16px;padding:16px 16px 48px;grid-template-columns:repeat(1
 <script>
 const $ = (id) => document.getElementById(id);
 const AWS = new Set(/*AWS*/['llm', 'vlm', 'gpu']);
-const ORDEN = ['gateway','orquestador','monitor','catalogo','bitacora','puente','robot','vla','llm','vlm','gpu'];
+const ORDEN = ['gateway','orquestador','monitor','catalogo','bitacora','puente','robot','vla','detector','llm','vlm','gpu'];
 let escala = Number(localStorage.getItem('escala') || 2000);
 let ultimaVista = -1, foto = null, vista = null, tele = null, ultimaMision = null;
 
@@ -950,7 +950,7 @@ function refrescarTodo(){ salud(); mision(); telemetria(); percepcion(); catalog
 setInterval(salud, 1500);
 setInterval(mision, 800);
 setInterval(telemetria, 600);
-setInterval(percepcion, 700);
+setInterval(percepcion, 300);
 refrescarTodo();
 dibujarRadar();
 </script>

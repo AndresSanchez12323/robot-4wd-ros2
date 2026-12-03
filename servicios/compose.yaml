@@ -41,6 +41,7 @@ services:
       LLM_URL: ${LLM_URL:?}
       VLM_URL: http://vlm:8080
       VLA_URL: http://vla:8080
+      DETECTOR_URL: http://detector:8080
       ROBOT_URL: http://robot:8080
       CATALOGO_URL: http://catalogo:8080
       BITACORA_URL: http://bitacora:8080
@@ -67,6 +68,7 @@ services:
       VLM_URL: http://vlm:8080
       GPU_URL: http://gpu:8080
       VLA_URL: http://vla:8080
+      DETECTOR_URL: http://detector:8080
       ROBOT_URL: http://robot:8080
 
   catalogo:
@@ -100,6 +102,23 @@ services:
       # Campo de vision horizontal de la camara del S3. Calibrar: un objeto en el borde
       # de la foto debe quedar a la mitad de este angulo en el radar.
       CAMARA_CAMPO_GRADOS: ${CAMARA_CAMPO_GRADOS:-60}
+
+  # Detector rapido (YOLO-World). Usa la GPU si hay; si no, la CPU (mas lento, igual sirve).
+  detector:
+    <<: *python
+    build:
+      context: .
+      dockerfile: detector/Dockerfile
+    environment:
+      <<: *token
+      EXIGIR_GPU: "0"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
 
   # Modo local: los modelos corren en este equipo. En modo AWS no se arrancan
   # (ver compose.victus-aws.yaml) y estas direcciones apuntan al tunel.

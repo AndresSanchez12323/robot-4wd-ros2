@@ -19,7 +19,7 @@ const LLAVE = acceso.llaveDe(TOKEN);
 const SEGURA = process.env.COOKIE_SEGURA === "1";
 // En la nube todo corre en AWS menos el robot, que sigue en el Victus junto al carro.
 const EN_NUBE = process.env.EN_NUBE === "1";
-const AWS_NUBE = "['gateway','orquestador','monitor','catalogo','bitacora','vla','llm','vlm','gpu','puente']";
+const AWS_NUBE = "['gateway','orquestador','monitor','catalogo','bitacora','vla','llm','vlm','gpu','detector','puente']";
 
 const pagina = fs.readFileSync(path.join(__dirname, "pagina.html"), "utf8")
   .replace("/*AWS*/['llm', 'vlm', 'gpu']", EN_NUBE ? AWS_NUBE : "['llm', 'vlm', 'gpu']");

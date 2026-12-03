@@ -25,6 +25,10 @@ from orquestador.logica import ACCIONES, Vigia, llegada, seguir_busqueda, veloci
 TOKEN = os.environ.get("TOKEN", "")
 URLS = {nombre: os.environ.get(nombre.upper() + "_URL", "").rstrip("/")
         for nombre in ("llm", "vlm", "vla", "robot", "catalogo", "bitacora", "monitor")}
+# Detector rapido (YOLO-World). Opcional: sin el, todo se mira con el VLM, como antes.
+DETECTOR_URL = os.environ.get("DETECTOR_URL", "").rstrip("/")
+# Si el detector no ve el objetivo en tantos pasos seguidos, el VLM (lento, mas listo) mira una vez.
+VLM_CADA = 3
 PUERTO = int(os.environ.get("PUERTO", "8080"))
 PASOS = int(os.environ.get("PASOS_POR_LUGAR", "40"))
 GIRO_SEGUNDOS = 0.35
@@ -32,7 +36,7 @@ AVANCE_SEGUNDOS = 0.8
 ACERCAR_SEGUNDOS = 1.2
 MANDO_SILENCIO = 0.6
 CAMARA_VIVA = os.environ.get("CAMARA_VIVA", "1") == "1"
-CAMARA_PAUSA = float(os.environ.get("CAMARA_PAUSA", "0.3"))
+CAMARA_PAUSA = float(os.environ.get("CAMARA_PAUSA", "0.05"))
 
 
 class Caido(Exception):
@@ -90,13 +94,33 @@ def _percepcion(objetivo, foto, vision, lidar, decision=None):
     }, timeout=4)
 
 
-def _mirar(nombre, pistas):
-    """Foto -> VLM -> nombre del catalogo. No mueve el carro."""
-    _estado_actual, lidar = _estado()
-    foto = _llamar("robot", "/captura", timeout=6).get("imagen")
+def _detectar(objetivo, foto, pistas=None):
+    """Detector rapido. None si no hay detector o no contesto (entonces mira el VLM)."""
+    if not DETECTOR_URL:
+        return None
+    codigo, datos = pedir(DETECTOR_URL + "/detectar", {"objetivo": objetivo, "imagen": foto, "pistas": pistas or []},
+                          token=TOKEN, timeout=5, limite=200_000)
+    return datos if codigo == 200 and isinstance(datos, dict) and datos.get("sano") else None
+
+
+def _vlm(nombre, foto, pistas):
     vision = _llamar("vlm", "/ver", {"objeto": nombre, "imagen": foto, "pistas": pistas}, timeout=80)
     if not vision.get("sano"):
         raise Caido("vlm")
+    vision["fuente_vision"] = "vlm"
+    return vision
+
+
+def _mirar(nombre, pistas, consultar_vlm=True):
+    """Foto -> detector (milisegundos) -> nombre del catalogo. No mueve el carro.
+    El VLM mira solo si el detector no esta, o si no vio el objetivo y consultar_vlm lo pide."""
+    _estado_actual, lidar = _estado()
+    foto = _llamar("robot", "/captura", timeout=6).get("imagen")
+    vision = _detectar(nombre, foto, pistas)
+    if vision is not None:
+        vision["fuente_vision"] = "detector"
+    if vision is None or (not vision.get("visible") and consultar_vlm):
+        vision = _vlm(nombre, foto, pistas)
     vision["objeto"] = _llamar("catalogo", "/reconocer",
                                {"destino": nombre, "visto": vision.get("objeto")}).get("objeto")
     return foto, vision, lidar
@@ -118,7 +142,7 @@ def _camara_viva():
             continue
         try:
             foto = _llamar("robot", "/captura", timeout=6).get("imagen")
-            vision = _llamar("vlm", "/ver", {"objeto": "", "imagen": foto}, timeout=40)
+            vision = _detectar("", foto) or _llamar("vlm", "/ver", {"objeto": "", "imagen": foto}, timeout=40)
             _estado_actual, lidar = _estado()
             if _mision_propia():
                 continue
@@ -293,6 +317,7 @@ def _recorrer(texto, fin):
     _publicar(lugares=lugares, nombres=nombres, estado="en_marcha")
 
     estado, _lidar = _estado()
+    entorno = None   # mapa de lo visto: sirve para los siguientes objetivos de la misma mision
     for nombre in nombres:
         if detener.is_set():
             break
@@ -304,7 +329,8 @@ def _recorrer(texto, fin):
         sentido = 1
         pasos_sin_ver = 0
         confirmado = False
-        memoria = None
+        memoria = {"entorno": entorno} if entorno else None
+        sin_ver = 0
         for _paso in range(PASOS):
             if detener.is_set():
                 break
@@ -330,12 +356,15 @@ def _recorrer(texto, fin):
                 return
             if detener.is_set():
                 break
-            foto, vision, lidar = _mirar(nombre, pistas)
+            foto, vision, lidar = _mirar(nombre, pistas, consultar_vlm=sin_ver % VLM_CADA == VLM_CADA - 1)
+            sin_ver = 0 if vision.get("visible") else sin_ver + 1
             decision = _llamar("vla", "/decidir", {"destino": nombre, "vision": vision, "lidar": lidar,
                                                    "memoria": memoria}, timeout=4)
             if decision.get("accion") not in ACCIONES:
                 raise Caido("vla")
             memoria = decision.get("memoria")
+            if isinstance(memoria, dict) and isinstance(memoria.get("entorno"), dict):
+                entorno = memoria["entorno"]
             _percepcion(nombre, foto, vision, lidar, decision)
             visto = decision["accion"] == "avanzar"
             accion, sentido, pasos_sin_ver = seguir_busqueda(
@@ -351,6 +380,8 @@ def _recorrer(texto, fin):
             if accion.startswith("girar_"):
                 segundos = decision.get("segundos")
                 detener.wait(min(0.8, max(0.15, segundos)) if isinstance(segundos, (int, float)) else GIRO_SEGUNDOS)
+            elif accion == "avanzar" and isinstance(decision.get("segundos"), (int, float)):
+                detener.wait(min(ACERCAR_SEGUNDOS, max(0.2, decision["segundos"])))
             elif visto:
                 detener.wait(ACERCAR_SEGUNDOS)
             else:

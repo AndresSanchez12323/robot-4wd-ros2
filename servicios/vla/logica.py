@@ -12,6 +12,10 @@ Convencion: angulos en grados relativos al frente del carro, positivos hacia la 
 5. Busqueda: si no se ve nada, el carro no avanza a ciegas. Agrupa los ecos del LiDAR en
    objetos, gira hacia el mas cercano que la camara aun no reviso y, si no queda ninguno,
    barre en un solo sentido. Tras una vuelta completa sin verlo, avanza a otra zona.
+6. Entorno: el carro estima su posicion con los giros y avances que ordena y anota en un mapa
+   cada objeto que ve (con la distancia del LiDAR). Si busca algo que ya vio, va hacia alli.
+7. Esquive: antes de avanzar revisa el pasillo del carro. Si algo lo tapa antes del objetivo,
+   lo rodea por el lado libre y despues vuelve a apuntar al objetivo.
 """
 
 import math
@@ -189,7 +193,8 @@ def _buscar(destino, objetos, memoria, campo):
     return _resultado(accion, motivo, rumbo, distancia, fuente, segundos, nueva)
 
 
-def decidir(destino, vision, lidar, memoria=None, campo=60.0):
+def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
+    """Una foto + LiDAR + memoria corta -> accion. decidir() le suma esquive y memoria del entorno."""
     if not isinstance(vision, dict) or not isinstance(lidar, dict):
         raise ValueError("entrada")
     if lidar.get("falla"):
@@ -252,3 +257,233 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
             return _resultado(accion, "Vuelvo hacia donde vi %s" % destino, rumbo, distancia,
                               "memoria", segundos, nueva)
     return _buscar(destino, objetos, memoria, campo)
+
+
+# ---------------------------------------------------------------- entorno, recuerdo y esquive
+
+MM_POR_SEGUNDO = 300.0     # avance del carro a PWM 140 (aprox.); la camara corrige cada paso
+AVANCE_MAX = 1.2           # s: tras este avance se vuelve a mirar
+PASILLO_EXTRA = 60         # mm a cada lado del radio del carro
+BLOQUEO_MM = 550           # algo en el pasillo mas cerca que esto obliga a rodear
+GIRO_RODEO = 50.0          # grados que gira para salir del pasillo tapado
+GIRO_EXTRA = 30.0
+PASO_RODEO = 0.8           # s de avance al costado del obstaculo
+INTENTOS_RODEO = 3
+MAPA_MAX = 40
+MISMO_OBJETO_MM = 500
+ALCANCE_MAPA = 4000
+USOS_RECUERDO = 4
+BUSCANDO = ("barrido", "lidar", "exploracion")
+
+
+def _normal_nombre(texto):
+    return str(texto or "").strip().lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))
+
+
+def _entorno(memoria):
+    previo = memoria.get("entorno") if isinstance(memoria, dict) else None
+    previo = previo if isinstance(previo, dict) else {}
+    pose = previo.get("pose") if isinstance(previo.get("pose"), dict) else {}
+    pose = {k: float(pose.get(k, 0.0)) if isinstance(pose.get(k), (int, float)) else 0.0 for k in ("x", "y", "th")}
+    mapa = [dict(o) for o in previo.get("mapa", []) if isinstance(o, dict) and isinstance(o.get("x"), (int, float))
+            and isinstance(o.get("y"), (int, float)) and isinstance(o.get("etiqueta"), str)][-MAPA_MAX:]
+    paso = previo.get("paso") if isinstance(previo.get("paso"), int) else 0
+    return {"pose": pose, "mapa": mapa, "paso": paso + 1}
+
+
+def _a_mundo(pose, rumbo, distancia):
+    angulo = math.radians(pose["th"] + rumbo)
+    return pose["x"] + distancia * math.cos(angulo), pose["y"] + distancia * math.sin(angulo)
+
+
+def _desde_carro(pose, x, y):
+    """(rumbo relativo en grados, distancia en mm) de un punto del mapa visto desde el carro."""
+    dx, dy = x - pose["x"], y - pose["y"]
+    return _normal(math.degrees(math.atan2(dy, dx)) - pose["th"]), int(math.hypot(dx, dy))
+
+
+def anotar_mapa(entorno, destino, vision, celdas, campo):
+    """Cada objeto con caja y distancia del LiDAR queda en el mapa (el objetivo con su nombre)."""
+    objetos = vision.get("objetos") if isinstance(vision, dict) else None
+    objetos = list(objetos) if isinstance(objetos, list) else []
+    caja = vision.get("caja") if isinstance(vision, dict) else None
+    if vision.get("visible") and isinstance(caja, list) and not any(
+            isinstance(o, dict) and o.get("objetivo") for o in objetos):
+        objetos.append({"etiqueta": destino, "caja": caja, "objetivo": True})
+    for objeto in objetos:
+        caja = objeto.get("caja") if isinstance(objeto, dict) else None
+        if not isinstance(caja, list) or len(caja) != 4:
+            continue
+        rumbo = rumbo_de(caja, campo)
+        distancia = distancia_en(celdas, rumbo, ancho_de(caja, campo) / 2 + 4)
+        if not distancia or distancia > ALCANCE_MAPA:
+            continue
+        etiqueta = _normal_nombre(destino if objeto.get("objetivo") else objeto.get("etiqueta"))
+        if not etiqueta:
+            continue
+        x, y = _a_mundo(entorno["pose"], rumbo, distancia)
+        igual = next((o for o in entorno["mapa"] if o["etiqueta"] == etiqueta
+                      and math.hypot(o["x"] - x, o["y"] - y) <= MISMO_OBJETO_MM), None)
+        if igual:
+            igual.update(x=round((igual["x"] + x) / 2), y=round((igual["y"] + y) / 2), paso=entorno["paso"], usos=0)
+        else:
+            entorno["mapa"].append({"etiqueta": etiqueta, "x": round(x), "y": round(y), "paso": entorno["paso"], "usos": 0})
+    entorno["mapa"] = entorno["mapa"][-MAPA_MAX:]
+
+
+def obstaculo_en_pasillo(celdas, radio, hasta):
+    """(distancia hacia adelante, lado) del eco mas cercano dentro del pasillo del carro.
+    lado: 1 si el obstaculo cae mas a la izquierda, -1 a la derecha. (0, 0) si esta libre."""
+    medio = radio + PASILLO_EXTRA
+    cercano, lateral = 0, 0.0
+    for angulo, d in celdas:
+        if d < ECO_PROPIO:
+            continue
+        x = d * math.cos(math.radians(angulo))
+        y = d * math.sin(math.radians(angulo))
+        if 0 < x <= hasta and abs(y) <= medio and (not cercano or x < cercano):
+            cercano, lateral = int(x), y
+    return cercano, (1 if lateral > 0 else -1) if cercano else 0
+
+
+def espacio_lado(celdas, lado):
+    """Eco mas cercano entre 20 y 100 grados hacia ese lado (sin eco = abierto)."""
+    cerca = [d for angulo, d in celdas if d >= ECO_PROPIO and 20 <= angulo * lado <= 100]
+    return min(cerca) if cerca else 8000
+
+
+def _lado_rodeo(celdas, lado_obstaculo, rumbo, radio):
+    izquierda, derecha = espacio_lado(celdas, 1), espacio_lado(celdas, -1)
+    estrecho = radio + 250
+    if izquierda < estrecho <= derecha:
+        return -1
+    if derecha < estrecho <= izquierda:
+        return 1
+    if lado_obstaculo:
+        return -lado_obstaculo
+    return 1 if (rumbo or 0) >= 0 else -1
+
+
+def _con_segundos(decision, celdas, radio):
+    """Un avance hacia el objetivo dura lo justo para acercarse (luego se vuelve a mirar)."""
+    if decision["accion"] == "avanzar" and "segundos" not in decision:
+        distancia = decision.get("distancia") or 0
+        falta = distancia - (radio + MARGEN_LLEGADA) if distancia else MM_POR_SEGUNDO * 0.8
+        decision["segundos"] = round(max(0.3, min(AVANCE_MAX, falta / MM_POR_SEGUNDO)), 2)
+    return decision
+
+
+def _mover_pose(entorno, decision, celdas, radio):
+    """La pose prevista tras ejecutar la decision (giros por tiempo, avances hasta el obstaculo)."""
+    pose, accion = entorno["pose"], decision["accion"]
+    segundos = decision.get("segundos") if isinstance(decision.get("segundos"), (int, float)) else 0.0
+    if accion in ("girar_izquierda", "girar_derecha"):
+        girado = segundos * GRADOS_POR_SEGUNDO
+        rumbo = decision.get("rumbo")
+        if isinstance(rumbo, (int, float)) and rumbo:
+            girado = min(girado, abs(rumbo))
+        pose["th"] = _normal(pose["th"] + (girado if accion == "girar_izquierda" else -girado))
+    elif accion in ("avanzar", "explorar"):
+        frente = distancia_en(celdas, 0.0, 10)
+        tope = max(0, frente - radio - 80) if frente else 10_000
+        recorrido = min(MM_POR_SEGUNDO * (segundos or 0.8) * (1.0 if accion == "avanzar" else 0.5), tope)
+        pose["x"] += recorrido * math.cos(math.radians(pose["th"]))
+        pose["y"] += recorrido * math.sin(math.radians(pose["th"]))
+    pose.update(x=round(pose["x"]), y=round(pose["y"]), th=round(pose["th"], 1))
+
+
+def _recordar(destino, entorno, celdas, radio):
+    """Si busca algo que ya vio, va hacia donde lo anoto. Si llega y no esta, lo olvida."""
+    nombre = _normal_nombre(destino)
+    recuerdos = [o for o in entorno["mapa"] if o["etiqueta"] == nombre]
+    if not recuerdos:
+        return None
+    recuerdo = max(recuerdos, key=lambda o: o.get("paso", 0))
+    rumbo, distancia = _desde_carro(entorno["pose"], recuerdo["x"], recuerdo["y"])
+    recuerdo["usos"] = recuerdo.get("usos", 0) + 1
+    alineado = abs(rumbo) <= TOLERANCIA_GRADOS
+    if recuerdo["usos"] > USOS_RECUERDO or (alineado and distancia <= 900):
+        # Deberia verlo y no lo ve: ya no esta ahi (o el mapa se corrio).
+        entorno["mapa"].remove(recuerdo)
+        return None
+    if not alineado:
+        accion, segundos, _girado = _giro(rumbo)
+        return _resultado(accion, "Recuerdo %s a la %s (%.0f grados, %d cm); giro hacia alli" % (
+            destino, _lado(rumbo), abs(rumbo), distancia / 10), rumbo, distancia, "mapa", segundos)
+    return _resultado("avanzar", "Recuerdo %s al frente a %d cm; me acerco" % (destino, distancia / 10),
+                      rumbo, distancia, "mapa")
+
+
+def _girada(memoria, grados):
+    """La memoria corta guarda el rumbo del objetivo relativo al carro: si el carro gira, cambia."""
+    if not isinstance(memoria, dict) or not isinstance(memoria.get("rumbo"), (int, float)):
+        return memoria
+    return dict(memoria, rumbo=_normal(memoria["rumbo"] - grados))
+
+
+def _rodeo(destino, decision, rodeo, celdas, radio, corta=None):
+    """Rodea lo que tapa el pasillo. rodeo: estado del rodeo en curso o None.
+    corta: la memoria corta previa (la de la decision base supone que se hizo otra cosa)."""
+    if rodeo is None:
+        hasta = (decision.get("distancia") or 0) - 200 if decision.get("distancia") else BLOQUEO_MM
+        hasta = min(BLOQUEO_MM, hasta)
+        cerca, lado_obstaculo = obstaculo_en_pasillo(celdas, radio, hasta) if hasta > 0 else (0, 0)
+        if not cerca:
+            return decision, None
+        lado = _lado_rodeo(celdas, lado_obstaculo, decision.get("rumbo"), radio)
+        nuevo = {"lado": lado, "fase": "girado", "intentos": 1}
+        segundos = round(GIRO_RODEO / GRADOS_POR_SEGUNDO, 2)
+        return _resultado("girar_izquierda" if lado > 0 else "girar_derecha",
+                          "Algo tapa el camino a %d cm antes de %s; lo rodeo por la %s" % (
+                              cerca / 10, destino, _lado(lado)),
+                          GIRO_RODEO * lado, cerca, "esquive", segundos,
+                          _girada(decision.get("memoria"), GIRO_RODEO * lado)), nuevo
+    lado = rodeo["lado"]
+    cerca, _ = obstaculo_en_pasillo(celdas, radio, BLOQUEO_MM)
+    previa = corta
+    if isinstance(corta, dict) and "rumbo" in corta:
+        previa = dict(corta, pasos=(corta.get("pasos") or 0) + 1)
+    if rodeo["fase"] == "girado" and not cerca:
+        return _resultado("avanzar", "Paso al costado del obstaculo", 0, 0, "esquive", PASO_RODEO,
+                          previa), {"lado": lado, "fase": "paso", "intentos": rodeo["intentos"]}
+    if rodeo["fase"] == "girado" and rodeo["intentos"] < INTENTOS_RODEO:
+        segundos = round(GIRO_EXTRA / GRADOS_POR_SEGUNDO, 2)
+        return _resultado("girar_izquierda" if lado > 0 else "girar_derecha",
+                          "Sigue tapado; giro un poco mas a la %s" % _lado(lado), GIRO_EXTRA * lado, cerca,
+                          "esquive", segundos, _girada(previa, GIRO_EXTRA * lado)), \
+            dict(rodeo, intentos=rodeo["intentos"] + 1)
+    # Ya paso al costado (o no hubo salida): vuelve a la decision normal, que reapunta al objetivo.
+    return decision, None
+
+
+def decidir(destino, vision, lidar, memoria=None, campo=60.0):
+    """Decision completa: la base (camara + LiDAR + memoria corta), mas el mapa del entorno,
+    el recuerdo de lo ya visto y el esquive de lo que tapa el camino."""
+    previa = memoria if isinstance(memoria, dict) else {}
+    entorno = _entorno(previa)
+    corta = {k: v for k, v in previa.items() if k not in ("entorno", "rodeo")} or None
+    decision = _decidir_base(destino, vision, lidar, corta, campo)
+    celdas = _celdas(lidar)
+    radio = lidar.get("radio") if isinstance(lidar.get("radio"), int) else 150
+    if lidar.get("falla"):
+        return decision
+    anotar_mapa(entorno, destino, vision, celdas, campo)
+
+    if decision["fuente"] in BUSCANDO:
+        recuerdo = _recordar(destino, entorno, celdas, radio)
+        if recuerdo:
+            recuerdo["memoria"] = decision.get("memoria")
+            decision = recuerdo
+    rodeo = previa.get("rodeo") if isinstance(previa.get("rodeo"), dict) else None
+    if decision["accion"] == "parar":
+        rodeo = None
+    elif rodeo or decision["accion"] == "avanzar":
+        decision, rodeo = _rodeo(destino, decision, rodeo, celdas, radio, corta)
+    decision = _con_segundos(decision, celdas, radio)
+    _mover_pose(entorno, decision, celdas, radio)
+    nueva = dict(decision.get("memoria") or {})
+    nueva["entorno"] = entorno
+    if rodeo:
+        nueva["rodeo"] = rodeo
+    decision["memoria"] = nueva
+    return decision

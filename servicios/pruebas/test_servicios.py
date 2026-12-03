@@ -17,6 +17,7 @@ from orquestador.logica import Vigia, llegada, seguir_busqueda
 from robot.logica import Permiso, en_marcha, resumen_lidar, robot_util
 from vla.logica import decidir, objetos_lidar
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, mensaje, ver
+from detector.logica import armar, clases_para
 
 CATALOGO = [
     {"id": 1, "nombre": "gaseosa", "pistas": ["soda"]},
@@ -153,6 +154,47 @@ class Accion(unittest.TestCase):
         self.assertEqual(set(acciones[:-1]), {"girar_izquierda"})
         self.assertEqual(acciones[-1], "explorar")
 
+    def test_rodea_lo_que_tapa_el_camino(self):
+        # La gaseosa esta al frente a 1500 mm, pero hay algo a 400 mm en el pasillo, un poco a la
+        # derecha: no avanza contra eso, gira a la izquierda para rodearlo.
+        lidar = _lidar({5: 1500, -5: 1500, -15: 400, -25: 420})
+        primero = decidir("gaseosa", _vista([450, 400, 550, 700]), lidar)
+        self.assertEqual(primero["accion"], "girar_izquierda")
+        self.assertEqual(primero["fuente"], "esquive")
+        self.assertEqual(primero["memoria"]["rodeo"]["fase"], "girado")
+        # La memoria corta del objetivo gira con el carro.
+        self.assertLess(primero["memoria"]["rumbo"], -40)
+        # Con el pasillo libre tras el giro, pasa al costado; despues vuelve a apuntar.
+        paso = decidir("gaseosa", _vista(None), _lidar({55: 1500, 45: 400}), primero["memoria"])
+        self.assertEqual(paso["accion"], "avanzar")
+        self.assertEqual(paso["memoria"]["rodeo"]["fase"], "paso")
+        vuelve = decidir("gaseosa", _vista(None), _lidar({55: 1500}), paso["memoria"])
+        self.assertNotIn("rodeo", vuelve["memoria"])
+        self.assertEqual(vuelve["accion"], "girar_derecha")
+        # Si el pasillo esta libre hasta el objetivo, avanza normal y con tiempo acotado.
+        libre = decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 1500}))
+        self.assertEqual(libre["accion"], "avanzar")
+        self.assertTrue(0.3 <= libre["segundos"] <= 1.2)
+
+    def test_recuerda_donde_vio_cada_objeto(self):
+        # Ve una silla a la izquierda (a 800 mm) mientras busca la gaseosa: queda en el mapa.
+        silla = {"visible": False, "objeto": "silla", "caja": None,
+                 "objetos": [{"etiqueta": "silla", "caja": [50, 300, 150, 700], "objetivo": False}]}
+        vista = decidir("gaseosa", silla, _lidar({25: 800}))
+        mapa = vista["memoria"]["entorno"]["mapa"]
+        self.assertEqual([o["etiqueta"] for o in mapa], ["silla"])
+        # Despues le piden la silla y ya no la ve: va hacia donde la anoto (a su izquierda).
+        recuerdo = decidir("silla", _vista(None), _lidar(), {"entorno": vista["memoria"]["entorno"]})
+        self.assertEqual(recuerdo["fuente"], "mapa")
+        self.assertIn("Recuerdo silla", recuerdo["motivo"])
+        # La pose sigue el giro ordenado.
+        self.assertNotEqual(recuerdo["memoria"]["entorno"]["pose"]["th"], vista["memoria"]["entorno"]["pose"]["th"])
+        # Si llega alineado y cerca y no la ve, la olvida.
+        entorno = {"pose": {"x": 0, "y": 0, "th": 0}, "mapa": [{"etiqueta": "silla", "x": 600, "y": 0, "paso": 1}]}
+        olvida = decidir("silla", _vista(None), _lidar(), {"entorno": entorno})
+        self.assertEqual(olvida["memoria"]["entorno"]["mapa"], [])
+        self.assertNotEqual(olvida["fuente"], "mapa")
+
     def test_objetivo_cortado_en_el_borde(self):
         # Solo se ve el borde de la caja a la derecha de la foto: gira a la derecha aunque el centro
         # visible quede cerca del frente.
@@ -173,7 +215,7 @@ class Accion(unittest.TestCase):
         self.assertEqual(llegada("avanzar", {"activa": False, "ultimaParada": "Parado al lado del objetivo"},
                                  "Ninguna", 1, False), "seguir")
         self.assertEqual(llegada("avanzar", {"activa": False, "ultimaParada": "Parado al lado del objetivo"},
-                                 "Ninguna", 1, True), "llegue")
+                                 "Ninguna", 1, True), "seguir")
 
     def test_sin_objeto_explora_con_esquive(self):
         self.assertEqual(seguir_busqueda("explorar", 1, True, 0), ("explorar", 1, 1))
@@ -224,6 +266,27 @@ class Vision(unittest.TestCase):
         pedido = mensaje("gaseosa", "Zm90bw==", ["soda"])["messages"][1]["content"][1]["text"]
         self.assertIn("gaseosa, soda", pedido)
 
+    def test_detector_rapido(self):
+        clases, objetivo = clases_para("Botella")
+        self.assertEqual(objetivo, {"bottle"})
+        self.assertIn("chair", clases)
+        # Fuera del vocabulario: se agregan su nombre y sus pistas, y cualquiera cuenta.
+        clases, objetivo = clases_para("termo", ["botella térmica", "thermos"])
+        self.assertEqual(objetivo, {"termo", "botella termica", "thermos"})
+        self.assertIn("thermos", clases)
+        self.assertEqual(clases_para("")[1], set())
+        # Cajas en pixeles -> 0..1000; el objetivo con su nombre; lo poco seguro no se muestra.
+        visto = armar([([320, 120, 480, 360], "bottle", 0.62), ([0, 0, 200, 480], "chair", 0.8),
+                       ([10, 10, 40, 40], "cup", 0.1)], 640, 480, "botella", {"bottle"})
+        self.assertTrue(visto["visible"])
+        self.assertEqual(visto["caja"], [500, 250, 750, 750])
+        self.assertEqual(visto["lado"], "derecha")
+        self.assertEqual(sorted(o["etiqueta"] for o in visto["objetos"]), ["botella", "silla"])
+        # Sin objetivo (camara en vivo): solo detecta.
+        vivo = armar([([0, 0, 200, 480], "chair", 0.8)], 640, 480)
+        self.assertFalse(vivo["visible"])
+        self.assertEqual(vivo["objetos"][0]["etiqueta"], "silla")
+
     def test_reintenta_una_respuesta_rota_pero_no_un_timeout(self):
         respuestas = iter(["sin json", '{"objetos":[{"etiqueta":"gato","bbox_2d":[0,0,500,500],"es_objetivo":true}]}'])
         self.assertTrue(ver(lambda _c: next(respuestas), {})["visible"])
@@ -268,7 +331,7 @@ class Mision(unittest.TestCase):
         estado = {"activa": 0, "ultimaParada": "Parado al lado del objetivo"}
         self.assertEqual(llegada("explorar", estado, "Parado al lado del objetivo", 1), "seguir")
         estado = {"activa": 0, "ultimaParada": "Parado al lado del objetivo"}
-        self.assertEqual(llegada("explorar", estado, "Ninguna", 1, True), "llegue")
+        self.assertEqual(llegada("explorar", estado, "Ninguna", 1, True), "seguir")
         self.assertEqual(llegada("parar", estado, "Ninguna", 0), "llegue")
         self.assertEqual(llegada("explorar", {"activa": 0, "ultimaParada": "ENCODER_RR_SIN_PULSOS"}, "Ninguna", 1), "fallo")
 

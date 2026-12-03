@@ -28,7 +28,7 @@ class VLA(Base):
             self.rechazar(401, "token")
             return
         try:
-            datos = leer_json(self, 32_000)
+            datos = leer_json(self, 96_000)
             decision = decidir(datos.get("destino"), datos.get("vision"), datos.get("lidar"),
                                datos.get("memoria"), CAMPO)
         except ValueError as exc:

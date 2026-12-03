@@ -40,7 +40,9 @@ def llegada(accion, estado, parada_inicial, ordenes, confirmado=False):
     if parada == parada_inicial:
         return "seguir"
     if "Parado al lado" in parada:
-        return "llegue" if confirmado else "seguir"
+        # El firmware frena ante cualquier cosa a menos de ~23 cm: puede ser una silla que se
+        # cruzo. La camara y el LiDAR confirman en el siguiente paso si de verdad es el objetivo.
+        return "seguir"
     if parada not in ("Ninguna", "STOP o cambio de configuracion", ""):
         return "fallo"
     return "seguir"
