@@ -6,6 +6,9 @@ from urllib.request import Request, urlopen
 
 LADOS = ("frente", "izquierda", "derecha", "indeterminada")
 MAX_OBJETOS = 12
+MAX_EN_VIVO = 8
+# Fondo y etiquetas vacias: no sirven para buscar ni para el panel.
+FONDO = {"pared", "paredes", "suelo", "piso", "techo", "objeto", "objetos", "cosa"}
 
 
 def jpeg_valido(codificado):
@@ -81,6 +84,8 @@ def extraer(texto):
         etiqueta = item.get("etiqueta", item.get("label"))
         if not caja or not isinstance(etiqueta, str) or not etiqueta.strip():
             continue
+        if etiqueta.strip().lower() in FONDO:
+            continue
         objetos.append({"etiqueta": etiqueta.strip()[:40], "caja": caja, "objetivo": _si(item.get("es_objetivo"))})
         if len(objetos) >= MAX_OBJETOS:
             break
@@ -103,10 +108,12 @@ def mensaje(objeto, imagen, pistas=None):
             nombres.extend(pista.strip() for pista in pistas if isinstance(pista, str) and pista.strip())
         pedido = "Objeto pedido: " + ", ".join(nombres[:8]) + ". Detecta los objetos y marca el pedido."
     else:
-        pedido = "No hay objeto pedido: detecta los objetos que se ven, todos con es_objetivo false."
+        pedido = ("No hay objeto pedido: detecta los %d objetos mas claros, todos con es_objetivo false. "
+                  "No marques pared, suelo ni techo, y nombra cada objeto (nada de 'objeto')." % MAX_EN_VIVO)
     return {
         "temperature": 0,
-        "max_tokens": 700,
+        # En vivo se piden menos objetos: menos texto que generar, foto nueva mas seguido.
+        "max_tokens": 700 if objeto else 420,
         "messages": [
             {"role": "system", "content": (
                 "Eres la vision de un robot movil con una camara al frente. "

@@ -219,6 +219,8 @@ class Vision(unittest.TestCase):
     def test_camara_en_vivo_detecta_sin_objetivo(self):
         vivo = mensaje("", "Zm90bw==")["messages"][1]["content"][1]["text"]
         self.assertIn("No hay objeto pedido", vivo)
+        fondo = extraer('[{"etiqueta":"Pared","bbox_2d":[0,0,900,900]},{"etiqueta":"silla","bbox_2d":[100,100,300,300]}]')
+        self.assertEqual([o["etiqueta"] for o in fondo["objetos"]], ["silla"])
         pedido = mensaje("gaseosa", "Zm90bw==", ["soda"])["messages"][1]["content"][1]["text"]
         self.assertIn("gaseosa, soda", pedido)
 
