@@ -15,8 +15,8 @@ from comun.servicio import token_valido
 from llm.logica import catalogo_valido, normalizar
 from monitor.logica import revisar
 from orquestador.logica import (Vigia, confirmaciones, confirmar_con_vlm, esperar_otra_foto,
-                                llegada, seguir_busqueda)
-from robot.logica import Permiso, achicar_jpeg, aclarar, en_marcha, resumen_lidar, robot_util
+                                llegada, seguir_busqueda, topes_orden)
+from robot.logica import Permiso, achicar_jpeg, aclarar, consulta_mision, en_marcha, resumen_lidar, robot_util
 from vla.logica import anotar_mapa, decidir, objetos_lidar
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, mensaje, ver
 from detector.logica import armar, clases_para
@@ -391,6 +391,23 @@ class Vision(unittest.TestCase):
 
 
 class Mision(unittest.TestCase):
+
+    def test_el_carro_corta_la_orden_solo(self):
+        # Giro de 18 grados hacia la caja: tope por giroscopio, el tiempo es respaldo.
+        giro = topes_orden("girar_izquierda", {"accion": "girar_izquierda", "rumbo": 18.0, "segundos": 0.16})
+        self.assertEqual(giro["grados"], 18)
+        self.assertEqual(giro["ms"], 438)
+        barrido = topes_orden("girar_derecha", {"accion": "girar_derecha", "rumbo": None, "segundos": 0.18})
+        self.assertEqual(barrido["grados"], 20)
+        self.assertEqual(topes_orden("avanzar", {"segundos": 1.2}), {"ms": 1200})
+        self.assertEqual(topes_orden("explorar", {"segundos": 1.2}), {})
+        self.assertEqual(topes_orden("avanzar", {"accion": "avanzar"}), {})
+        self.assertEqual(consulta_mision("girar_izquierda", giro), "accion=girar_izquierda&grados=18&ms=438")
+        self.assertEqual(consulta_mision("avanzar", {"grados": 30, "ms": 1200}), "accion=avanzar&ms=1200")
+        self.assertEqual(consulta_mision("avanzar", {"ms": "1;x"}), "accion=avanzar")
+        self.assertEqual(consulta_mision("retroceder", None), "accion=retroceder")
+        self.assertEqual(llegada("girar_izquierda", {"activa": False, "ultimaParada": "Orden cumplida"},
+                                 "Ninguna", 1), "seguir")
 
     def test_un_si_de_yolo_lo_confirma_el_modelo_grande(self):
         seguro = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.98}]}

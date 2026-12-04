@@ -55,11 +55,15 @@ class Navegacion {
   }
 
   // 1 explorar, 2 avanzar, 3 girar a la izquierda, 4 girar a la derecha, 5 retroceder.
-  bool aplicarMision(int codigo, const ConfigNavegacion &c, uint32_t ahora) {
+  // grados y ms (0 = sin tope): el carro corta la orden por su cuenta con el giroscopio y el
+  // reloj, sin esperar el STOP que cruza la red y llega tarde (un giro de 18 grados salia de 90).
+  bool aplicarMision(int codigo, const ConfigNavegacion &c, uint32_t ahora,
+                     float grados = 0.0f, uint32_t ms = 0) {
     if (codigo == 1) return arrancar(c, ahora);
     if (!c.valida()) { fallar("Configura frente, radio y sentido del LiDAR"); return false; }
     if (codigo < 2 || codigo > 5) return false;
     directa = true;
+    limiteGrados = grados; limiteMs = ms;
     libres = 0; retroHecho = false; yawManiobra = 0;
     inicioFase = ahora; ultimoBarrido = UINT32_MAX;
     if (codigo == 2) {
@@ -238,6 +242,9 @@ class Navegacion {
     }
     if (directa) {
       if (!sensor) { parar("Mision sin LiDAR"); return; }
+      if (limiteMs && ahora - inicioFase >= limiteMs) { parar("Orden cumplida"); return; }
+      if ((fase == IZQUIERDA || fase == DERECHA) && limiteGrados > 0.0f &&
+          fabsf(yawManiobra) >= limiteGrados) { parar("Orden cumplida"); return; }
       const bool atras = izquierda < 0 && derecha < 0;
       if (fase == RECTO && atras) {
         if (ecoDetras(mapa, c)) { parar("Retroceso con obstaculo detras"); return; }
@@ -328,6 +335,8 @@ class Navegacion {
  private:
   uint32_t inicioFase = 0, ultimoBarrido = UINT32_MAX, ultimoTick = 0, ultimoManual = 0;
   int manualIzq = 0, manualDer = 0;
+  float limiteGrados = 0.0f;
+  uint32_t limiteMs = 0;
   uint8_t libres = 0;
   bool retroHecho = false;
   Siguiente siguiente = HACER_PIVOTE;

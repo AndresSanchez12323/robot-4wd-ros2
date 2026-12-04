@@ -3,6 +3,7 @@
 ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "retroceder", "parar")
 PWM_MANDO = 140
 TOLERANCIA_CAJA = 8.0
+GRADOS_POR_SEGUNDO = 110.0   # el mismo del VLA
 
 
 def rumbo_caja(caja, campo=60.0):
@@ -94,7 +95,7 @@ def llegada(accion, estado, parada_inicial, ordenes, confirmado=False):
         # El firmware frena ante cualquier cosa a menos de ~23 cm: puede ser una silla que se
         # cruzo. La camara y el LiDAR confirman en el siguiente paso si de verdad es el objetivo.
         return "seguir"
-    if parada not in ("Ninguna", "STOP o cambio de configuracion", ""):
+    if parada not in ("Ninguna", "STOP o cambio de configuracion", "Orden cumplida", ""):
         return "fallo"
     return "seguir"
 
@@ -117,3 +118,24 @@ class Vigia:
         if isinstance(revision, dict) and isinstance(revision.get("faltan"), list) and revision["faltan"]:
             return [str(nombre) for nombre in revision["faltan"]]
         return ["monitor"]
+
+
+def topes_orden(accion, decision):
+    """{"grados", "ms"} para que el carro corte la orden solo, sin esperar el STOP por la red.
+    El giro se corta por el giroscopio; el tiempo es el respaldo (un poco mas largo)."""
+    if not isinstance(decision, dict):
+        return {}
+    segundos = decision.get("segundos")
+    if type(segundos) not in (int, float) or segundos <= 0:
+        return {}
+    segundos = min(3.0, float(segundos))
+    if accion in ("girar_izquierda", "girar_derecha"):
+        grados = segundos * GRADOS_POR_SEGUNDO
+        rumbo = decision.get("rumbo")
+        if type(rumbo) in (int, float) and rumbo:
+            grados = min(grados, abs(float(rumbo)))
+        grados = max(5, min(360, int(round(grados))))
+        return {"grados": grados, "ms": int(segundos * 1800 + 150)}
+    if accion in ("avanzar", "retroceder"):
+        return {"ms": int(segundos * 1000)}
+    return {}

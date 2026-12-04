@@ -238,7 +238,7 @@ int codigoMision(const char *accion) {
 
 esp_err_t misionWeb(httpd_req_t *req) {
   if (!peticionLocal(req)) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Peticion invalida");
-  char query[80], accion[24];
+  char query[120], accion[24], valor[12];
   if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
       httpd_query_key_value(query, "accion", accion, sizeof(accion)) != ESP_OK)
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Falta la accion");
@@ -255,7 +255,11 @@ esp_err_t misionWeb(httpd_req_t *req) {
   portEXIT_CRITICAL(&muxEstado);
   if (!copia.permiso || !copia.enlace || !copia.imu)
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Faltan condiciones. Revisa los indicadores.");
-  misionPendiente.store(codigo);
+  // codigo (3 bits) | grados (9 bits) | ms/10 (11 bits): un solo atomico para el bucle.
+  int grados = 0, decimas = 0;
+  if (httpd_query_key_value(query, "grados", valor, sizeof(valor)) == ESP_OK) grados = constrain(atoi(valor), 0, 360);
+  if (httpd_query_key_value(query, "ms", valor, sizeof(valor)) == ESP_OK) decimas = constrain(atoi(valor) / 10, 0, 2000);
+  misionPendiente.store(codigo | (grados << 3) | (decimas << 12));
   return httpd_resp_send(req, "Orden de mision recibida", HTTPD_RESP_USE_STRLEN);
 }
 
@@ -554,7 +558,8 @@ void loop() {
         if (++orden == 0) ++orden;
         corrida = orden;
       }
-      navegacion.aplicarMision(mision, config, ahora);
+      navegacion.aplicarMision(mision & 7, config, ahora, static_cast<float>((mision >> 3) & 511),
+                               static_cast<uint32_t>((mision >> 12) & 2047) * 10u);
     }
     const uint32_t manual = manualPendiente.exchange(0);
     if (manual && permiso && !causa) {

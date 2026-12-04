@@ -192,3 +192,15 @@ def resumen_lidar(estado):
     celdas.sort()
     return {"falla": not estado.get("lidar"), "cerca": cerca, "frente_libre": not bloqueado,
             "radio": radio, "celdas": celdas}
+
+
+def consulta_mision(accion, datos):
+    """Query de /mision con los topes opcionales del orquestador, ya validados."""
+    partes = ["accion=" + accion]
+    datos = datos if isinstance(datos, dict) else {}
+    grados, ms = datos.get("grados"), datos.get("ms")
+    if accion.startswith("girar_") and type(grados) is int and 1 <= grados <= 360:
+        partes.append("grados=%d" % grados)
+    if type(ms) is int and 50 <= ms <= 20000:
+        partes.append("ms=%d" % ms)
+    return "&".join(partes)

@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from comun.servicio import Base, al_apagar, leer_json, pedir, responder, servir, token_valido
 from orquestador.logica import (ACCIONES, Vigia, confirmaciones, confirmar_con_vlm, esperar_otra_foto,
-                                llegada, seguir_busqueda,
+                                llegada, seguir_busqueda, topes_orden,
                                  velocidades_mando)
 
 TOKEN = os.environ.get("TOKEN", "")
@@ -456,7 +456,10 @@ def _recorrer(texto, fin):
             if accion == "parar" or detener.is_set():
                 _parar_robot()
                 break
-            _llamar("robot", "/orden", {"accion": accion})
+            orden = {"accion": accion}
+            if accion == decision.get("accion"):
+                orden.update(topes_orden(accion, decision))
+            _llamar("robot", "/orden", orden)
             ultima = accion
             ordenes += 1
             confirmado = bool(visto and accion == "avanzar")

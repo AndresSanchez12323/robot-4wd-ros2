@@ -16,8 +16,8 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from comun.servicio import Base, al_apagar, leer_json, pedir, responder, servir, token_valido
-from robot.logica import (ACCIONES, Permiso, achicar_jpeg, captura_valida, en_marcha, mando_disponible,
-                          resumen_lidar, robot_util, velocidades)
+from robot.logica import (ACCIONES, Permiso, achicar_jpeg, captura_valida, consulta_mision, en_marcha,
+                          mando_disponible, resumen_lidar, robot_util, velocidades)
 
 TOKEN = os.environ.get("TOKEN", "")
 CARRO_URL = os.environ.get("CARRO_URL", "").rstrip("/")
@@ -76,8 +76,8 @@ def _reciente(edad=1.5):
     return None
 
 
-def _mandar(accion):
-    solicitud = Request(CARRO_URL + "/mision?accion=" + accion, data=b"", method="POST", headers={"X-Robot": "1"})
+def _mandar(accion, datos=None):
+    solicitud = Request(CARRO_URL + "/mision?" + consulta_mision(accion, datos), data=b"", method="POST", headers={"X-Robot": "1"})
     with enlace:
         with urlopen(solicitud, timeout=2) as respuesta:
             respuesta.read(200)
@@ -304,7 +304,7 @@ class Robot(Base):
             return
         _olvidar_mando()
         try:
-            _mandar(accion)
+            _mandar(accion, datos)
         except (OSError, ValueError):
             self.rechazar(503, "el carro rechazo la orden")
             return
