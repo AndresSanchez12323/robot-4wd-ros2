@@ -23,8 +23,9 @@ def rumbo_caja(caja, campo=60.0):
     return (0.5 - centro) * float(campo)
 
 
-def confirmaciones(previa, seguidas, visible, caja, campo=60.0):
-    """(seguidas, caja). Dos seguidas solo si esta caja mira casi al mismo rumbo que la anterior."""
+def confirmaciones(previa, seguidas, visible, caja, campo=60.0, giro=0.0):
+    """(seguidas, caja). Dos seguidas solo si esta caja mira casi al mismo rumbo que la anterior.
+    giro es lo que el carro ya giro desde la foto previa: el objeto se mueve en la imagen."""
     if not visible:
         return 0, None
     ahora = rumbo_caja(caja, campo)
@@ -33,16 +34,18 @@ def confirmaciones(previa, seguidas, visible, caja, campo=60.0):
         return 0, None
     if antes is None:
         return 1, caja
-    salto = abs((ahora - antes + 180.0) % 360.0 - 180.0)
-    return (seguidas + 1, caja) if salto <= TOLERANCIA_CAJA else (1, caja)
+    esperado = antes - float(giro or 0)
+    salto = abs((ahora - esperado + 180.0) % 360.0 - 180.0)
+    margen = TOLERANCIA_CAJA + (20.0 if giro else 0.0)
+    return (seguidas + 1, caja) if salto <= margen else (1, caja)
 
 
 def esperar_otra_foto(accion, fuente, seguidas, meta_fija):
     """La doble foto frena una deteccion nueva que va a avanzar o a dar por llegada.
-    El avance que sale de la memoria se ejecuta: si no, el carro se queda quieto al perder la camara.
-    Dar por llegada con la memoria exige que la meta ya se haya fijado con dos fotos parecidas."""
+    Si ya se giro hacia el objeto, el avance siguiente si se hace: si no, el carro lo ve y no va.
+    El avance que sale de la memoria se ejecuta. Llegar por memoria exige la meta ya fijada."""
     fuente = str(fuente or "")
-    if accion == "avanzar" and fuente.startswith("camara") and seguidas < 2:
+    if accion == "avanzar" and fuente.startswith("camara") and seguidas < 2 and not meta_fija:
         return True
     if accion == "parar" and seguidas < 2 and not (meta_fija and not fuente.startswith("camara")):
         return True

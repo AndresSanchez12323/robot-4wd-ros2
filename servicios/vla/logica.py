@@ -170,6 +170,12 @@ def _giro(rumbo):
     return ("girar_izquierda" if rumbo > 0 else "girar_derecha"), round(segundos, 2), girado
 
 
+def _giro_vista(rumbo):
+    """Un solo paso minimo hacia el objeto que ya se ve. El giro completo lo saca de la foto."""
+    girado = min(abs(rumbo), GIRO_MIN_GRADOS)
+    return ("girar_izquierda" if rumbo > 0 else "girar_derecha"), 0.15, girado
+
+
 def _cerca_por_camara(caja):
     """Objetos bajos que el LiDAR no alcanza: caja grande y pegada al borde de abajo."""
     return caja[3] >= 920 and (caja[2] - caja[0]) * (caja[3] - caja[1]) >= 90_000
@@ -264,11 +270,12 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
             return _resultado("retroceder", "La caja llena la foto; retrocedo y miro otra vez",
                               rumbo, distancia, fuente, 0.4, nueva)
         if corte and abs(rumbo) > GIRO_MIN_GRADOS:
-            accion, segundos, girado = _giro(rumbo)
-            nueva["rumbo"] = round(rumbo - girado if rumbo > 0 else rumbo + girado, 1)
+            accion, segundos, girado = _giro_vista(rumbo)
+            firmado = girado if rumbo > 0 else -girado
+            nueva["rumbo"] = round(rumbo - firmado, 1)
             detalle = "el LiDAR lo sigue fuera de cuadro" if por == "lidar" else "giro hacia ese borde"
-            return _resultado(accion, "%s sale cortado a la %s de la foto; %s" % (destino, corte, detalle),
-                              rumbo, distancia, fuente + "+borde", segundos, nueva)
+            return _resultado(accion, "%s sale cortado a la %s; un paso para que siga en la foto" % (destino, corte),
+                              firmado, distancia, fuente + "+borde", segundos, nueva)
         if abs(rumbo) <= GIRO_MIN_GRADOS:
             if distancia and distancia <= llegada:
                 return _resultado("parar", "Llegue: %s al frente a %d mm" % (destino, distancia),
@@ -279,10 +286,11 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
                                   rumbo, 0, "camara")
             texto = "%s al frente%s" % (destino, ", a %d mm" % distancia if distancia else "")
             return _resultado("avanzar", "Objetivo confirmado: " + texto, rumbo, distancia, fuente, memoria=nueva)
-        accion, segundos, girado = _giro(rumbo)
-        nueva["rumbo"] = round(rumbo - girado if rumbo > 0 else rumbo + girado, 1)
-        return _resultado(accion, "Objetivo a la %s (%.0f grados)" % (_lado(rumbo), abs(rumbo)),
-                          rumbo, distancia, fuente, segundos, nueva)
+        accion, segundos, girado = _giro_vista(rumbo)
+        firmado = girado if rumbo > 0 else -girado
+        nueva["rumbo"] = round(rumbo - firmado, 1)
+        return _resultado(accion, "Objetivo a la %s (%.0f grados); giro un paso" % (_lado(rumbo), abs(rumbo)),
+                          firmado, distancia, fuente, segundos, nueva)
 
     if isinstance(memoria, dict) and isinstance(memoria.get("rumbo"), (int, float)) \
             and isinstance(memoria.get("pasos"), int) and memoria["pasos"] < PASOS_MEMORIA:
@@ -578,13 +586,9 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
             decision = dict(decision, distancia=tapa,
                             motivo="Objetivo confirmado: %s al frente, a %d mm" % (destino, tapa))
             decision.pop("segundos", None)
-    elif decision["accion"] == "parar":
+    elif str(decision.get("fuente", "")).startswith("camara") or decision["accion"] == "parar":
+        # La camara ve el objetivo: se va hacia el. Rodear en ese momento gira la vista y lo pierde.
         rodeo = None
-    elif rodeo and str(decision.get("fuente", "")).startswith("camara"):
-        # La camara ve el objetivo: manda ella. Seguir rodeando lo dejaba atras (estaba pegado).
-        rodeo = None
-        if decision["accion"] == "avanzar":
-            decision, rodeo = _rodeo(destino, decision, None, celdas, radio, corta)
     elif rodeo or decision["accion"] == "avanzar":
         decision, rodeo = _rodeo(destino, decision, rodeo, celdas, radio, corta)
     if str(decision.get("accion", "")).startswith("girar") and _pegado(celdas, radio):

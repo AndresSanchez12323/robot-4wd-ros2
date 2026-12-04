@@ -408,11 +408,9 @@ bool iniciarCamara() {
   if (resultado == ESP_OK) {
     sensor_t *sensor = esp_camera_sensor_get();
     if (sensor) {
-      // brightness 2 sube el negro y deja un velo gris. La exposicion sigue en automatico
-      // (ae_level) para el contraluz de las ventanas. El tamano sigue en SVGA.
-      sensor->set_brightness(sensor, 0);
-      sensor->set_ae_level(sensor, 2);
-      sensor->set_gainceiling(sensor, GAINCEILING_32X);   // de noche 8X dejaba la foto casi negra
+      // Brillo 1, el de antes de los ensayos de esta noche. El 2 dejaba un velo gris
+      // y el 0, con mas ganancia, dejo la foto casi negra. La exposicion sigue en automatico.
+      sensor->set_brightness(sensor, 1);
       sensor->set_whitebal(sensor, 1);
       sensor->set_awb_gain(sensor, 1);
       sensor->set_wb_mode(sensor, 0);

@@ -414,6 +414,7 @@ def _recorrer(texto, fin):
         seguidas = 0
         caja_previa = None
         meta_fija = False
+        giro_hecho = 0.0
         for _paso in range(PASOS):
             if detener.is_set():
                 break
@@ -443,7 +444,8 @@ def _recorrer(texto, fin):
             # hasta repetirse, con la caja en un rumbo parecido. La memoria si se ejecuta.
             foto, vision, lidar = _mirar(nombre, pistas, consultar_vlm=True)
             seguidas, caja_previa = confirmaciones(
-                caja_previa, seguidas, bool(vision.get("visible")), vision.get("caja"))
+                caja_previa, seguidas, bool(vision.get("visible")), vision.get("caja"), giro=giro_hecho)
+            giro_hecho = 0.0
             memoria_antes = memoria
             decision = _llamar("vla", "/decidir", {"destino": nombre, "vision": vision, "lidar": lidar,
                                                    "memoria": memoria}, timeout=4)
@@ -462,7 +464,8 @@ def _recorrer(texto, fin):
                         entorno = entorno_nuevo
                 _publicar(accion="parar", detalle="Otra foto antes de fijar " + nombre)
                 continue
-            if seguidas >= 2 and str(decision.get("fuente") or "").startswith("camara"):
+            if str(decision.get("fuente") or "").startswith("camara") and (
+                    seguidas >= 2 or str(decision.get("accion") or "").startswith("girar")):
                 meta_fija = True
             visto = decision["accion"] == "avanzar"
             accion, sentido, pasos_sin_ver = seguir_busqueda(
@@ -478,6 +481,8 @@ def _recorrer(texto, fin):
             ultima = accion
             ordenes += 1
             confirmado = bool(visto and accion == "avanzar")
+            giro_hecho = float(decision["rumbo"]) if accion.startswith("girar_") and isinstance(
+                decision.get("rumbo"), (int, float)) else 0.0
             if "ms" in orden:
                 _esperar_orden(orden["ms"] / 1000.0)
             elif accion.startswith("girar_"):

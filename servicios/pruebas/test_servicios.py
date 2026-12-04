@@ -113,11 +113,12 @@ class Accion(unittest.TestCase):
         self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 300}))["accion"], "avanzar")
         self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 260}))["accion"], "parar")
         self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 180}))["accion"], "parar")
-        # Caja a la izquierda de la foto: rumbo positivo -> gira a la izquierda, con tiempo proporcional.
+        # Caja a la izquierda, a 24 grados: un paso corto, no el giro completo que la saca de la foto.
         izquierda = decidir("gaseosa", _vista([50, 400, 150, 600]), _lidar())
         self.assertEqual(izquierda["accion"], "girar_izquierda")
-        self.assertAlmostEqual(izquierda["rumbo"], 24.0)
-        self.assertTrue(0.15 <= izquierda["segundos"] <= 0.6)
+        self.assertAlmostEqual(izquierda["rumbo"], 17.0)
+        self.assertAlmostEqual(izquierda["segundos"], 0.15)
+        self.assertAlmostEqual(izquierda["memoria"]["rumbo"], 7.0)
         self.assertEqual(decidir("gaseosa", _vista([850, 400, 950, 600]), _lidar())["accion"], "girar_derecha")
         # 140 mm es menos que el radio: contacto, no llegada.
         self.assertEqual(decidir("botella", _vista([450, 400, 550, 700]), _lidar({5: 140}))["accion"], "retroceder")
@@ -207,12 +208,17 @@ class Accion(unittest.TestCase):
         self.assertEqual(acciones[-1], "explorar")
 
     def test_rodea_lo_que_tapa_el_camino(self):
-        # La gaseosa esta al frente a 1500 mm, pero hay algo a 400 mm en el pasillo, un poco a la
-        # derecha: no avanza contra eso, gira a la izquierda para rodearlo.
+        # Sin la botella en la foto, un eco a 400 mm en el pasillo se rodea.
         lidar = _lidar({5: 1500, -5: 1500, -15: 400, -25: 420})
-        primero = decidir("gaseosa", _vista([450, 400, 550, 700]), lidar)
+        memoria = {"rumbo": 0.0, "distancia": 1500, "pasos": 0}
+        primero = decidir("gaseosa", _vista(None), lidar, memoria)
         self.assertEqual(primero["accion"], "girar_izquierda")
         self.assertEqual(primero["fuente"], "esquive")
+        # Con la botella a la vista no se rodea: el carro va hacia ella.
+        hacia = decidir("gaseosa", _vista([450, 400, 550, 700]), lidar)
+        self.assertEqual(hacia["accion"], "avanzar")
+        self.assertTrue(str(hacia["fuente"]).startswith("camara"))
+        self.assertNotIn("rodeo", hacia["memoria"])
         self.assertEqual(primero["memoria"]["rodeo"]["fase"], "girado")
         # La memoria corta del objetivo gira con el carro.
         self.assertLess(primero["memoria"]["rumbo"], -40)
@@ -269,7 +275,9 @@ class Accion(unittest.TestCase):
         # Con el LiDAR, el rumbo va al centro del objeto que sigue fuera de cuadro.
         con_lidar = decidir("gaseosa", _vista([960, 300, 1000, 700]), _lidar({-35: 600, -45: 610}))
         self.assertEqual(con_lidar["accion"], "girar_derecha")
-        self.assertAlmostEqual(con_lidar["rumbo"], -40.0)
+        # El objeto sigue a -40, pero este paso solo gira 17 para no perderlo de la foto.
+        self.assertAlmostEqual(con_lidar["rumbo"], -17.0)
+        self.assertAlmostEqual(con_lidar["memoria"]["rumbo"], -23.0)
         self.assertEqual(con_lidar["fuente"], "camara+lidar+borde")
         # Un objeto grande que llena la foto no cuenta como cortado.
         self.assertEqual(decidir("gaseosa", _vista([0, 300, 900, 700]), _lidar({5: 900}))["accion"], "avanzar")
@@ -553,6 +561,11 @@ class Seguridad(unittest.TestCase):
         self.assertEqual(seguidas, 1)
         self.assertEqual(confirmaciones(centro, 1, False, None)[0], 0)
         self.assertTrue(esperar_otra_foto("avanzar", "camara+lidar", 1, False))
+        # Ya giro hacia la botella: el avance siguiente no se queda en otra foto.
+        self.assertFalse(esperar_otra_foto("avanzar", "camara+lidar", 1, True))
+        # Tras un giro de 20 grados a la izquierda, la misma botella queda mas al centro.
+        seguidas, _ = confirmaciones(centro, 1, True, [620, 400, 780, 700], giro=20)
+        self.assertEqual(seguidas, 2)
         self.assertFalse(esperar_otra_foto("avanzar", "lidar+memoria", 0, False))
         self.assertTrue(esperar_otra_foto("parar", "lidar+memoria", 0, False))
         self.assertFalse(esperar_otra_foto("parar", "lidar+memoria", 0, True))
