@@ -481,6 +481,26 @@ def _girada(memoria, grados):
     return dict(memoria, rumbo=_normal(memoria["rumbo"] - grados))
 
 
+def _tapa_es_objetivo(celdas, radio, vision, decision, campo):
+    """Distancia hacia adelante de lo que tapa el pasillo si cae dentro de la caja del objetivo
+    (es el objetivo, no un obstaculo). 0 si no. Una botella es mas angosta que el ancho
+    tipico y el eco que cuadra con la caja puede ser uno de atras."""
+    caja = vision.get("caja") if isinstance(vision, dict) else None
+    rumbo = decision.get("rumbo")
+    if not isinstance(caja, list) or len(caja) != 4 or not isinstance(rumbo, (int, float)):
+        return 0
+    cerca, _lado = obstaculo_en_pasillo(celdas, radio, BLOQUEO_MM)
+    if not cerca:
+        return 0
+    semiancho = ancho_de(caja, campo) / 2 + 4
+    for angulo, d in celdas:
+        if d < ECO_PROPIO or _diferencia(angulo, rumbo) > semiancho:
+            continue
+        if abs(d * math.cos(math.radians(angulo)) - cerca) <= 100:
+            return cerca
+    return 0
+
+
 def _rodeo(destino, decision, rodeo, celdas, radio, corta=None):
     """Rodea lo que tapa el pasillo. rodeo: estado del rodeo en curso o None.
     corta: la memoria corta previa (la de la decision base supone que se hizo otra cosa)."""
@@ -535,7 +555,22 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
             recuerdo["memoria"] = decision.get("memoria")
             decision = recuerdo
     rodeo = previa.get("rodeo") if isinstance(previa.get("rodeo"), dict) else None
-    if decision["accion"] == "parar":
+    tapa = 0
+    if decision["accion"] == "avanzar" and str(decision.get("fuente", "")).startswith("camara"):
+        tapa = _tapa_es_objetivo(celdas, radio, vision, decision, campo)
+    if tapa:
+        rodeo = None
+        if tapa < radio:
+            decision = _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % tapa,
+                                  decision.get("rumbo"), tapa, decision.get("fuente"), 0.45, decision.get("memoria"))
+        elif tapa <= radio + MARGEN_LLEGADA:
+            decision = _resultado("parar", "Llegue: %s al frente a %d mm" % (destino, tapa),
+                                  decision.get("rumbo"), tapa, decision.get("fuente"), memoria=decision.get("memoria"))
+        else:
+            decision = dict(decision, distancia=tapa,
+                            motivo="Objetivo confirmado: %s al frente, a %d mm" % (destino, tapa))
+            decision.pop("segundos", None)
+    elif decision["accion"] == "parar":
         rodeo = None
     elif rodeo and str(decision.get("fuente", "")).startswith("camara"):
         # La camara ve el objetivo: manda ella. Seguir rodeando lo dejaba atras (estaba pegado).

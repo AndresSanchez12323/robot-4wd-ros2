@@ -7,8 +7,9 @@ GRADOS_POR_SEGUNDO = 110.0   # el mismo del VLA
 VLM_SOLO = 0.9               # el modelo grande solo, sin YOLO, necesita esta confianza
 ARRANQUE_MS = 500            # los motores tardan ~0,4-0,5 s en moverse tras la orden (enlace S3-DevKit)
 # Medido con el LiDAR: el carro gira ~22 grados mas que el tope (el DevKit manda el giro cada
-# 200 ms y despues del corte sigue la inercia). Tope 1 -> ~20 grados, 25 -> ~50.
-INERCIA_GRADOS = 22
+# 200 ms y despues del corte sigue la inercia). Tope 3 -> ~20 grados, 18 -> ~40, 25 -> ~50;
+# frente a una pared el tope 1 dio ~11.
+INERCIA_GRADOS = 18
 
 
 def rumbo_caja(caja, campo=60.0):

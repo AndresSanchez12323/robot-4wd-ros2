@@ -144,6 +144,12 @@ class Accion(unittest.TestCase):
         vuelve = decidir("botella", _vista([50, 0, 344, 871]), _lidar({5: 400, -5: 400}), rodeando)
         self.assertEqual(vuelve["accion"], "girar_izquierda")
         self.assertNotIn("rodeo", vuelve["memoria"])
+        # Lo que tapa el pasillo cae dentro de la caja de la botella: es ella, no se rodea.
+        botella = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 535}))
+        self.assertEqual(botella["accion"], "avanzar")
+        self.assertEqual(botella["distancia"], 532)
+        pegada = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 260}))
+        self.assertEqual(pegada["accion"], "parar")
         memoria = {"rumbo": 2.0, "distancia": 700, "pasos": 0}
         sigue = decidir("gaseosa", _vista(None), _lidar({5: 600}), memoria)
         self.assertEqual(sigue["accion"], "avanzar")
@@ -216,6 +222,12 @@ class Accion(unittest.TestCase):
         self.assertEqual(paso["memoria"]["rodeo"]["fase"], "paso")
         vuelve = decidir("gaseosa", _vista(None), _lidar({55: 1500}), paso["memoria"])
         self.assertNotIn("rodeo", vuelve["memoria"])
+        # Lo que tapa el pasillo cae dentro de la caja de la botella: es ella, no se rodea.
+        botella = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 535}))
+        self.assertEqual(botella["accion"], "avanzar")
+        self.assertEqual(botella["distancia"], 532)
+        pegada = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 260}))
+        self.assertEqual(pegada["accion"], "parar")
         self.assertEqual(vuelve["accion"], "girar_derecha")
         # Si el pasillo esta libre hasta el objetivo, avanza normal y con tiempo acotado.
         libre = decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 1500}))
@@ -415,16 +427,16 @@ class Mision(unittest.TestCase):
     def test_el_carro_corta_la_orden_solo(self):
         # Giro de 18 grados hacia la caja: tope por giroscopio, el tiempo es respaldo.
         giro = topes_orden("girar_izquierda", {"accion": "girar_izquierda", "rumbo": 40.0, "segundos": 0.36})
-        self.assertEqual(giro["grados"], 18)   # 40 menos lo que el carro se pasa
+        self.assertEqual(giro["grados"], 22)   # 40 menos lo que el carro se pasa
         self.assertEqual(giro["ms"], 1448)
         corto = topes_orden("girar_izquierda", {"accion": "girar_izquierda", "rumbo": 18.0, "segundos": 0.16})
-        self.assertEqual(corto["grados"], 1)   # el giro minimo real ya son ~20 grados
+        self.assertEqual(corto["grados"], 1)   # el giro minimo real ya ronda los 15-20 grados
         barrido = topes_orden("girar_derecha", {"accion": "girar_derecha", "rumbo": None, "segundos": 0.18})
-        self.assertEqual(barrido["grados"], 1)
+        self.assertEqual(barrido["grados"], 2)
         self.assertEqual(topes_orden("avanzar", {"segundos": 1.2}), {"ms": 1700})
         self.assertEqual(topes_orden("explorar", {"segundos": 1.2}), {})
         self.assertEqual(topes_orden("avanzar", {"accion": "avanzar"}), {})
-        self.assertEqual(consulta_mision("girar_izquierda", giro), "accion=girar_izquierda&grados=18&ms=1448")
+        self.assertEqual(consulta_mision("girar_izquierda", giro), "accion=girar_izquierda&grados=22&ms=1448")
         self.assertEqual(consulta_mision("avanzar", {"grados": 30, "ms": 1200}), "accion=avanzar&ms=1200")
         self.assertEqual(consulta_mision("avanzar", {"ms": "1;x"}), "accion=avanzar")
         self.assertEqual(consulta_mision("retroceder", None), "accion=retroceder")
