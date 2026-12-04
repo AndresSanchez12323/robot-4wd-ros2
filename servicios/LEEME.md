@@ -196,6 +196,7 @@ Estas pruebas de PC no mueven el carro:
 python3 pruebas/test_servicios.py
 python3 pruebas/test_simulacion.py  # el carro del plano llega a la botella con el VLA real
 python3 simulacion/mision.py        # imprime el recorrido, al frente y a la izquierda
+python3 simulacion/banco.py         # cada orden contra los topes del firmware
 python3 pruebas/test_puente_mando.py
 python3 pruebas/test_apagar.py      # levanta todos los servicios y apaga cada uno en plena marcha
 (cd gateway && npm test)            # GraphQL e inicio de sesión

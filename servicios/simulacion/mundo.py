@@ -105,9 +105,50 @@ class Mundo:
             return {"visible": False, "objeto": "botella", "caja": None}
         return {"visible": True, "objeto": "botella", "caja": [x1, y1, x2, y2]}
 
-    def _holgura(self):
-        libres = [d - RADIO - 80 for _angulo, d in self.lidar()["celdas"]
-                  if abs(_angulo) <= 25 and d > 80]
+    def limites(self):
+        """Lo que el firmware miraria en este barrido: holgura, eco en el cuerpo y giro pegado."""
+        celdas = self.lidar()["celdas"]
+        return {"holgura": int(self._holgura(celdas)), "cuerpo": int(self._cuerpo()),
+                "frente": self._eco_cuerpo(celdas), "chocar": self._va_a_chocar(celdas),
+                "pegado": self._eco_cerca(celdas)}
+
+    def _eco_cuerpo(self, celdas):
+        menor = None
+        for angulo, d in celdas:
+            if d < 80:
+                continue
+            rad = math.radians(angulo)
+            if math.cos(rad) <= 0.0 or abs(d * math.sin(rad)) > RADIO:
+                continue
+            menor = d if menor is None else min(menor, d)
+        return int(menor or 0)
+
+    def _va_a_chocar(self, celdas):
+        limite = RADIO + 80
+        for angulo, d in celdas:
+            if d < 80:
+                continue
+            rad = math.radians(angulo)
+            x = math.cos(rad)
+            if x <= 0.0:
+                continue
+            if abs(d * math.sin(rad)) <= RADIO and d * x < limite:
+                return True
+        return False
+
+    def _eco_cerca(self, celdas):
+        limite = RADIO + 60
+        return any(80 <= d < limite and abs(angulo) <= 100 for angulo, d in celdas)
+
+    def _cuerpo(self):
+        huecos = [self.x - RADIO, self.y - RADIO, self.ancho - self.x - RADIO, self.alto - self.y - RADIO,
+                  self.distancia_botella() - RADIO - RADIO_BOTELLA]
+        huecos.extend(math.hypot(cx - self.x, cy - self.y) - RADIO - radio for cx, cy, radio in self.patas)
+        return min(huecos)
+
+    def _holgura(self, celdas=None):
+        celdas = self.lidar()["celdas"] if celdas is None else celdas
+        libres = [d - RADIO - 80 for angulo, d in celdas if abs(angulo) <= 25 and d > 80]
         return max(0.0, min(libres) if libres else 0.0)
 
     def aplicar(self, accion, decision):

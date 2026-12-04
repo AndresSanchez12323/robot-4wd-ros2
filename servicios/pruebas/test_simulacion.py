@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from simulacion.banco import evaluar
 from simulacion.mision import PATAS_SALON, correr
 from vla.logica import decidir
 
@@ -57,6 +58,11 @@ class Plano(unittest.TestCase):
         self.assertFalse(resultado["llego"], resultado["detalle"])
         self.assertIn("perdida", acciones)
         self.assertGreater(resultado["distancia"], 2000)
+
+    def test_el_banco_respeta_los_topes_del_firmware(self):
+        informes = evaluar()
+        fallos = [item["nombre"] + ": " + fallo for item in informes for fallo in item["fallos"]]
+        self.assertEqual(fallos, [])
 
     def test_repite_lo_medido_en_el_salon(self):
         # Caja diminuta con dos ecos: se queda el lejano, no la pata de 685 mm.

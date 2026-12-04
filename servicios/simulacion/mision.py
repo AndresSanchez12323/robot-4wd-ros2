@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestador.logica import confirmaciones, esperar_otra_foto
+from orquestador.logica import confirmaciones, esperar_otra_foto, topes_orden
 from simulacion.mundo import RADIO, RADIO_BOTELLA, Mundo
 from vla.logica import MARGEN_LLEGADA, decidir
 
@@ -22,14 +22,16 @@ def correr(botella, pasos=40, patas=(), **pose):
     memoria = None
     seguidas, caja_previa, meta_fija, giro_hecho = 0, None, False, 0.0
     vista = False
+    origen = {"x": round(mundo.x), "y": round(mundo.y), "th": round(mundo.th, 1)}
     relato = []
     for _paso in range(pasos):
         vision = mundo.ver()
         if vision["visible"]:
             vista = True
         elif vista:
-            relato.append({"accion": "perdida", "distancia": int(mundo.distancia_botella())})
-            return _cierre(False, mundo, relato, "La botella salio de la foto")
+            relato.append({"accion": "perdida", "distancia": int(mundo.distancia_botella()),
+                           "x": round(mundo.x), "y": round(mundo.y), "th": round(mundo.th, 1)})
+            return _cierre(False, mundo, relato, "La botella salio de la foto", origen)
         seguidas, caja_previa = confirmaciones(
             caja_previa, seguidas, vision["visible"], vision.get("caja"), giro=giro_hecho)
         giro_hecho = 0.0
@@ -39,25 +41,31 @@ def correr(botella, pasos=40, patas=(), **pose):
         if esperar_otra_foto(decision["accion"], decision.get("fuente"), seguidas, meta_fija):
             _restaurar(memoria, pose_antes)
             relato.append({"accion": "espera", "motivo": decision.get("motivo", ""),
-                           "distancia": int(mundo.distancia_botella())})
+                           "distancia": int(mundo.distancia_botella()),
+                           "x": round(mundo.x), "y": round(mundo.y), "th": round(mundo.th, 1)})
             continue
         if str(decision.get("fuente") or "").startswith("camara") and (
                 seguidas >= 2 or str(decision.get("accion") or "").startswith("girar")):
             meta_fija = True
         accion = decision["accion"]
+        topes = topes_orden(accion, decision)
         relato.append({"accion": accion, "motivo": decision.get("motivo", ""),
                        "fuente": decision.get("fuente", ""),
-                       "distancia": int(mundo.distancia_botella())})
+                       "distancia": int(mundo.distancia_botella()),
+                       "grados": topes.get("grados"), "ms": topes.get("ms"),
+                       "x": round(mundo.x), "y": round(mundo.y), "th": round(mundo.th, 1),
+                       **mundo.limites()})
         if accion == "parar":
             cerca = mundo.distancia_botella() <= RADIO + MARGEN_LLEGADA + RADIO_BOTELLA + 40
             return _cierre(cerca and not mundo.choque, mundo, relato,
-                           decision.get("motivo", "") if cerca else "Paro lejos de la botella")
+                           decision.get("motivo", "") if cerca else "Paro lejos de la botella", origen)
         mundo.aplicar(accion, decision)
+        relato[-1].update(x=round(mundo.x), y=round(mundo.y), th=round(mundo.th, 1))
         if mundo.choque:
-            return _cierre(False, mundo, relato, "Choco")
+            return _cierre(False, mundo, relato, "Choco", origen)
         if accion.startswith("girar_") and isinstance(decision.get("rumbo"), (int, float)):
             giro_hecho = float(decision["rumbo"])
-    return _cierre(False, mundo, relato, "Se acabaron los pasos")
+    return _cierre(False, mundo, relato, "Se acabaron los pasos", origen)
 
 
 def _pose(memoria):
@@ -72,9 +80,12 @@ def _restaurar(memoria, pose):
         entorno["pose"] = pose
 
 
-def _cierre(llego, mundo, relato, detalle):
+def _cierre(llego, mundo, relato, detalle, origen):
     return {"llego": llego, "choque": mundo.choque, "detalle": detalle,
-            "distancia": int(mundo.distancia_botella()), "pasos": relato}
+            "distancia": int(mundo.distancia_botella()), "origen": origen, "pasos": relato,
+            "sala": {"ancho": mundo.ancho, "alto": mundo.alto,
+                     "botella": [mundo.botella[0], mundo.botella[1]],
+                     "patas": [[p[0], p[1], p[2]] for p in mundo.patas]}}
 
 
 def _imprimir(titulo, resultado):
