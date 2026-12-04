@@ -4,6 +4,7 @@ ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "retroced
 PWM_MANDO = 140
 TOLERANCIA_CAJA = 8.0
 GRADOS_POR_SEGUNDO = 110.0   # el mismo del VLA
+VLM_SOLO = 0.9               # el modelo grande solo, sin YOLO, necesita esta confianza
 ARRANQUE_MS = 500            # los motores tardan ~0,4-0,5 s en moverse tras la orden (enlace S3-DevKit)
 # Medido con el LiDAR: el carro gira ~22 grados mas que el tope (el DevKit manda el giro cada
 # 200 ms y despues del corte sigue la inercia). Tope 1 -> ~20 grados, 25 -> ~50.
@@ -143,3 +144,40 @@ def topes_orden(accion, decision):
     if accion in ("avanzar", "retroceder"):
         return {"ms": int(segundos * 1000 + ARRANQUE_MS)}
     return {}
+
+
+def _objetivo_de(vision):
+    if not isinstance(vision, dict) or vision.get("visible") is not True:
+        return None
+    for objeto in vision.get("objetos") or []:
+        if isinstance(objeto, dict) and objeto.get("objetivo"):
+            return objeto
+    return None
+
+
+def _se_cruzan(a, b):
+    """Las cajas se tocan y el centro de una cae dentro de la otra."""
+    if not (isinstance(a, list) and isinstance(b, list) and len(a) == 4 and len(b) == 4):
+        return False
+    if a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1]:
+        return False
+    dentro = lambda caja, x, y: caja[0] <= x <= caja[2] and caja[1] <= y <= caja[3]
+    return dentro(b, (a[0] + a[2]) / 2, (a[1] + a[3]) / 2) or dentro(a, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+
+
+def fusionar(yolo, vlm):
+    """El VLM fija el objetivo si esta muy seguro o si YOLO vio el objetivo en el mismo sitio.
+    Con duda y sin YOLO (una pata de mesa marcada como botella con 0.65-0.85) no cuenta."""
+    elegido = _objetivo_de(vlm)
+    if elegido is None:
+        return vlm
+    confianza = elegido.get("confianza")
+    if type(confianza) not in (int, float) or confianza >= VLM_SOLO:
+        return vlm
+    del_yolo = _objetivo_de(yolo)
+    if del_yolo is not None and _se_cruzan(elegido.get("caja"), del_yolo.get("caja")):
+        return vlm
+    salida = dict(vlm)
+    salida["objetos"] = [dict(o, objetivo=False) if o is elegido else o for o in vlm.get("objetos") or []]
+    salida.update(visible=False, caja=None, lado="indeterminada")
+    return salida

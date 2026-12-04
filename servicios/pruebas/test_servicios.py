@@ -15,7 +15,7 @@ from comun.servicio import token_valido
 from llm.logica import catalogo_valido, normalizar
 from monitor.logica import revisar
 from orquestador.logica import (Vigia, confirmaciones, confirmar_con_vlm, esperar_otra_foto,
-                                llegada, seguir_busqueda, topes_orden)
+                                fusionar, llegada, seguir_busqueda, topes_orden)
 from robot.logica import Permiso, achicar_jpeg, aclarar, consulta_mision, en_marcha, resumen_lidar, robot_util
 from vla.logica import anotar_mapa, decidir, objetos_lidar
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, mensaje, ver
@@ -139,6 +139,11 @@ class Accion(unittest.TestCase):
         self.assertEqual(decidir("bolsa", _vista(None), {"falla": True})["accion"], "parar")
 
     def test_el_lidar_sigue_al_objeto_cuando_la_camara_lo_pierde(self):
+        # Si la camara ve el objetivo, el rodeo en curso se deja: antes giraba lejos de la botella pegada.
+        rodeando = {"rodeo": {"lado": -1, "fase": "girado", "intentos": 1}}
+        vuelve = decidir("botella", _vista([50, 0, 344, 871]), _lidar({5: 400, -5: 400}), rodeando)
+        self.assertEqual(vuelve["accion"], "girar_izquierda")
+        self.assertNotIn("rodeo", vuelve["memoria"])
         memoria = {"rumbo": 2.0, "distancia": 700, "pasos": 0}
         sigue = decidir("gaseosa", _vista(None), _lidar({5: 600}), memoria)
         self.assertEqual(sigue["accion"], "avanzar")
@@ -391,6 +396,21 @@ class Vision(unittest.TestCase):
 
 
 class Mision(unittest.TestCase):
+
+    def test_el_vlm_con_duda_necesita_a_yolo(self):
+        def vista(caja, confianza):
+            return {"visible": True, "caja": caja, "lado": "frente", "objeto": "botella",
+                    "objetos": [{"etiqueta": "botella", "caja": caja, "objetivo": True, "confianza": confianza}]}
+        pata = vista([412, 0, 625, 714], 0.85)
+        sola = fusionar({"visible": False, "objetos": []}, pata)
+        self.assertFalse(sola["visible"])
+        self.assertFalse(sola["objetos"][0]["objetivo"])
+        self.assertTrue(pata["objetos"][0]["objetivo"])   # no toca lo que recibio
+        self.assertTrue(fusionar(vista([430, 100, 600, 700], 0.6), pata)["visible"])   # YOLO coincide
+        self.assertFalse(fusionar(vista([0, 100, 100, 300], 0.6), pata)["visible"])    # YOLO en otro sitio
+        self.assertTrue(fusionar(None, vista([50, 0, 344, 871], 0.98))["visible"])     # muy seguro
+        self.assertTrue(fusionar(None, {"visible": True, "caja": [1, 1, 50, 50],
+                                        "objetos": [{"objetivo": True, "caja": [1, 1, 50, 50]}]})["visible"])
 
     def test_el_carro_corta_la_orden_solo(self):
         # Giro de 18 grados hacia la caja: tope por giroscopio, el tiempo es respaldo.

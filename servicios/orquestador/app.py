@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from comun.servicio import Base, al_apagar, leer_json, pedir, responder, servir, token_valido
 from orquestador.logica import (ACCIONES, Vigia, confirmaciones, confirmar_con_vlm, esperar_otra_foto,
-                                llegada, seguir_busqueda, topes_orden,
+                                fusionar, llegada, seguir_busqueda, topes_orden,
                                  velocidades_mando)
 
 TOKEN = os.environ.get("TOKEN", "")
@@ -126,7 +126,8 @@ def _mirar(nombre, pistas, consultar_vlm=True):
         if vision is not None:
             vision["fuente_vision"] = "detector"
     if confirmar_con_vlm(vision, consultar_vlm):
-        vision = _vlm(nombre, foto, pistas)
+        yolo = vision
+        vision = fusionar(yolo, _vlm(nombre, foto, pistas))
     elif vision is not None and not vision.get("fuente_vision"):
         vision["fuente_vision"] = "detector"
     vision["objeto"] = _llamar("catalogo", "/reconocer",

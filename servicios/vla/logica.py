@@ -537,6 +537,11 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
     rodeo = previa.get("rodeo") if isinstance(previa.get("rodeo"), dict) else None
     if decision["accion"] == "parar":
         rodeo = None
+    elif rodeo and str(decision.get("fuente", "")).startswith("camara"):
+        # La camara ve el objetivo: manda ella. Seguir rodeando lo dejaba atras (estaba pegado).
+        rodeo = None
+        if decision["accion"] == "avanzar":
+            decision, rodeo = _rodeo(destino, decision, None, celdas, radio, corta)
     elif rodeo or decision["accion"] == "avanzar":
         decision, rodeo = _rodeo(destino, decision, rodeo, celdas, radio, corta)
     if str(decision.get("accion", "")).startswith("girar") and _pegado(celdas, radio):
