@@ -27,6 +27,12 @@ TOLERANCIA_GRADOS = 12.0
 GIRO_MIN_GRADOS = 17.0
 MARGEN_LLEGADA = 130      # mm sobre el radio: para antes de los radio+80 donde frena el firmware
 CERCA_SIN_CAMARA = 450    # mm: mas cerca la camara ya tendria que ver el objeto
+# Caja alta (de arriba casi hasta abajo de la foto): el objetivo ya esta cerca. La botella
+# transparente casi no devuelve eco al LiDAR, asi que lo que tapa el pasillo a menos de
+# TAPA_CERCA_MM es ella (o algo pegado a ella) y no se rodea; hasta LLEGADA_CAJA_ALTA se da por llegada.
+CAJA_ALTA = 750
+TAPA_CERCA_MM = 500
+LLEGADA_CAJA_ALTA = 150
 HOLGURA_GIRO = 60         # mm: con algo mas cerca, en el frente o un costado, no se pivota
 ANCHO_TIPICO_MM = 120     # ancho real supuesto para casar la caja con un eco
 GRADOS_POR_SEGUNDO = 110.0
@@ -482,23 +488,25 @@ def _girada(memoria, grados):
 
 
 def _tapa_es_objetivo(celdas, radio, vision, decision, campo):
-    """Distancia hacia adelante de lo que tapa el pasillo si cae dentro de la caja del objetivo
-    (es el objetivo, no un obstaculo). 0 si no. Una botella es mas angosta que el ancho
+    """(distancia hacia adelante de lo que tapa el pasillo, solo_camara). La distancia es 0 si lo que
+    tapa no es el objetivo. solo_camara: ningun eco cae en la caja, pero la caja alta dice que esta cerca. Una botella es mas angosta que el ancho
     tipico y el eco que cuadra con la caja puede ser uno de atras."""
     caja = vision.get("caja") if isinstance(vision, dict) else None
     rumbo = decision.get("rumbo")
     if not isinstance(caja, list) or len(caja) != 4 or not isinstance(rumbo, (int, float)):
-        return 0
+        return 0, False
     cerca, _lado = obstaculo_en_pasillo(celdas, radio, BLOQUEO_MM)
     if not cerca:
-        return 0
+        return 0, False
     semiancho = ancho_de(caja, campo) / 2 + 4
     for angulo, d in celdas:
         if d < ECO_PROPIO or _diferencia(angulo, rumbo) > semiancho:
             continue
         if abs(d * math.cos(math.radians(angulo)) - cerca) <= 100:
-            return cerca
-    return 0
+            return cerca, False
+    if caja[3] - caja[1] >= CAJA_ALTA and cerca <= TAPA_CERCA_MM:
+        return cerca, True
+    return 0, False
 
 
 def _rodeo(destino, decision, rodeo, celdas, radio, corta=None):
@@ -555,15 +563,15 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
             recuerdo["memoria"] = decision.get("memoria")
             decision = recuerdo
     rodeo = previa.get("rodeo") if isinstance(previa.get("rodeo"), dict) else None
-    tapa = 0
+    tapa, solo_camara = 0, False
     if decision["accion"] == "avanzar" and str(decision.get("fuente", "")).startswith("camara"):
-        tapa = _tapa_es_objetivo(celdas, radio, vision, decision, campo)
+        tapa, solo_camara = _tapa_es_objetivo(celdas, radio, vision, decision, campo)
     if tapa:
         rodeo = None
         if tapa < radio:
             decision = _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % tapa,
                                   decision.get("rumbo"), tapa, decision.get("fuente"), 0.45, decision.get("memoria"))
-        elif tapa <= radio + MARGEN_LLEGADA:
+        elif tapa <= radio + MARGEN_LLEGADA + (LLEGADA_CAJA_ALTA if solo_camara else 0):
             decision = _resultado("parar", "Llegue: %s al frente a %d mm" % (destino, tapa),
                                   decision.get("rumbo"), tapa, decision.get("fuente"), memoria=decision.get("memoria"))
         else:

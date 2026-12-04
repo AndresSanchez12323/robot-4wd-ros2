@@ -228,6 +228,11 @@ class Accion(unittest.TestCase):
         self.assertEqual(botella["distancia"], 532)
         pegada = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 260}))
         self.assertEqual(pegada["accion"], "parar")
+        # Botella transparente que llena la foto de alto: el LiDAR no la ve y lo que tapa a 33 cm
+        # es ella o algo pegado a ella. Llego, no la rodea (antes giraba y la perdia).
+        alta = decidir("botella", _vista([351, 0, 620, 875]), _lidar({-25: 360, 5: 1800}))
+        self.assertEqual(alta["accion"], "parar")
+        self.assertNotIn("rodeo", alta["memoria"])
         self.assertEqual(vuelve["accion"], "girar_derecha")
         # Si el pasillo esta libre hasta el objetivo, avanza normal y con tiempo acotado.
         libre = decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 1500}))
