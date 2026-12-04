@@ -77,11 +77,18 @@ def captura_valida(tipo, bruto):
 
 BRILLO_MINIMO = 95      # media de luminancia (0-255) por debajo de la cual la foto se aclara
 BRILLO_META = 115
+CURVA_MAX = 7.0         # mas pendiente vuelve el ruido de la foto negra en manchas
+
+
+def _curva(k):
+    """Tabla 0-1 -> 0-1 que sube las sombras con pendiente acotada (k), sin volver el ruido un bloque."""
+    import math
+    tope = 1.0 - math.exp(-k)
+    return lambda x: (1.0 - math.exp(-k * x)) / tope
 
 
 def aclarar(imagen):
-    """Sube la foto oscura: resta el negro del sensor y aplica una curva gamma. Devuelve (imagen, cambio)."""
-    import math
+    """Sube la foto oscura: resta el negro del sensor y aplica una curva suave. Devuelve (imagen, cambio)."""
     gris = imagen.convert("L")
     histograma = gris.histogram()
     total = float(sum(histograma)) or 1.0
@@ -96,10 +103,18 @@ def aclarar(imagen):
             negro = valor
             break
     negro = min(negro, 40)
-    escala = 255.0 / (255 - negro)
-    media = max(4.0, (media - negro) * escala)
-    gamma = max(0.3, min(1.0, math.log(BRILLO_META / 255.0) / math.log(media / 255.0)))
-    tabla = [min(255, int(round(255.0 * (max(0, v - negro) * escala / 255.0) ** gamma))) for v in range(256)]
+    escala = 1.0 / (255 - negro)
+    niveles = [max(0, v - negro) * escala for v in range(256)]
+
+    def media_con(k):
+        curva = _curva(k)
+        return sum(255.0 * curva(niveles[v]) * n for v, n in enumerate(histograma)) / total
+
+    k = 1.0
+    while k < CURVA_MAX and media_con(k) < BRILLO_META:
+        k += 0.5
+    curva = _curva(k)
+    tabla = [min(255, int(round(255.0 * curva(x)))) for x in niveles]
     return imagen.point(tabla * 3), True
 
 
