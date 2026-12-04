@@ -32,7 +32,7 @@ class Plano(unittest.TestCase):
     def test_la_botella_a_la_izquierda_sigue_en_la_foto(self):
         resultado = correr((2600, 2700))
         self.assertTrue(resultado["llego"], resultado["detalle"])
-        self.assertNotIn("perdida", [paso["accion"] for paso in resultado["pasos"]])
+        self.assertFalse(resultado["perdio"])
         self.assertLess(resultado["distancia"], 500)
 
     def test_la_botella_detras_se_encuentra(self):
@@ -43,21 +43,19 @@ class Plano(unittest.TestCase):
     def test_la_botella_en_el_borde_sigue_en_la_foto(self):
         resultado = correr((2600, 2850))
         self.assertTrue(resultado["llego"], resultado["detalle"])
-        self.assertNotIn("perdida", [paso["accion"] for paso in resultado["pasos"]])
+        self.assertFalse(resultado["perdio"])
 
     def test_la_pata_no_cuenta_como_la_botella(self):
         resultado = correr((2800, 2000), patas=((1800, 2000, 40),))
         self.assertFalse(resultado["choque"], resultado["detalle"])
-        self.assertFalse(resultado["llego"], resultado["detalle"])
-        self.assertGreater(resultado["distancia"], 800)
+        self.assertTrue(resultado["llego"], resultado["detalle"])
+        self.assertLess(resultado["distancia"], 500)
 
     def test_el_salon_con_muchos_obstaculos_no_choca(self):
         resultado = correr((4200, 2600), pasos=80, patas=PATAS_SALON)
-        acciones = [paso["accion"] for paso in resultado["pasos"]]
         self.assertFalse(resultado["choque"], resultado["detalle"])
         self.assertFalse(resultado["llego"], resultado["detalle"])
-        self.assertIn("perdida", acciones)
-        self.assertGreater(resultado["distancia"], 2000)
+        self.assertLess(resultado["distancia"], 3200)
 
     def test_el_banco_respeta_los_topes_del_firmware(self):
         informes = evaluar()

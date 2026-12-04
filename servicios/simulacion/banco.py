@@ -21,7 +21,7 @@ ESCENAS = (
     ("A la izquierda", {"botella": (2600, 2700)}, True),
     ("Detras", {"botella": (400, 2000), "pasos": 60}, True),
     ("Borde de la foto", {"botella": (2600, 2850)}, True),
-    ("Pata en el medio", {"botella": (2800, 2000), "patas": ((1800, 2000, 40),)}, False),
+    ("Pata en el medio", {"botella": (2800, 2000), "patas": ((1800, 2000, 40),)}, True),
     ("Salon con obstaculos", {"botella": (4200, 2600), "pasos": 80, "patas": PATAS_SALON}, False),
 )
 
@@ -55,8 +55,8 @@ def revisar(nombre, resultado, debe_llegar):
             cortados += 1
     if cortados:
         avisos.append("%d avances que el firmware cortaria por el ancho del cuerpo" % cortados)
-    if any(paso["accion"] == "perdida" for paso in resultado["pasos"]):
-        avisos.append("la botella salio de la foto a %d mm" % resultado["distancia"])
+    if resultado.get("perdio"):
+        avisos.append("la botella salio de la foto y se siguio")
     if not debe_llegar and not resultado["llego"] and not resultado["choque"]:
         if resultado["detalle"] == "Se acabaron los pasos":
             avisos.append("se quedo a %d mm" % resultado["distancia"])

@@ -607,8 +607,13 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
                             motivo="Objetivo confirmado: %s al frente, a %d mm" % (destino, tapa))
             decision.pop("segundos", None)
     elif str(decision.get("fuente", "")).startswith("camara") or decision["accion"] == "parar":
-        # La camara ve el objetivo: se va hacia el. Rodear en ese momento gira la vista y lo pierde.
-        rodeo = None
+        # La camara ve el objetivo. Si hay un eco que cuadra con la caja, es el y no se rodea.
+        # Si el pasillo esta tapado por un eco que no cuadra, es otra cosa: se rodea.
+        if (decision["accion"] == "avanzar" and not decision.get("distancia")
+                and obstaculo_en_pasillo(celdas, radio, BLOQUEO_MM)[0]):
+            decision, rodeo = _rodeo(destino, decision, rodeo, celdas, radio, corta)
+        else:
+            rodeo = None
     elif rodeo or decision["accion"] == "avanzar":
         decision, rodeo = _rodeo(destino, decision, rodeo, celdas, radio, corta)
     if str(decision.get("accion", "")).startswith("girar") and _pegado(celdas, radio):

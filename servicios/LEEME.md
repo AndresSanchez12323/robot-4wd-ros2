@@ -41,7 +41,7 @@ En un salón de universidad se pueden pedir, además: cuaderno 17, lápiz 18, es
 
 En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaza al modelo de 2B, que no cabe bien en la RTX 3050. El mismo modelo atiende al LLM y al VLM. Para que cada foto tarde menos, el servidor usa un solo contexto de 4096, flash attention y como máximo 512 tokens de imagen. El VLM pide como máximo 6 cajas.
 
-YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda. La foto se achica a 640 px antes de salir del Victus. En este salón YOLO casi no ve, así que el modelo grande de AWS mira cada foto. Una detección nueva no hace avanzar ni da por llegada hasta que la siguiente foto muestra la caja en un rumbo parecido (±8°). Si la cámara lo pierde, el avance que sale de la memoria sí se ejecuta. La llegada por memoria solo vale cuando esa meta ya quedó fijada. Cada paso guarda qué modelo miró y la confianza de cada caja. El carro gira poco entre medias. Con el objeto a la vista, cada giro es un solo paso corto para que la foto siguiente todavía lo vea, y no lo rodea: va hacia él. Si hay un eco a menos de radio + 60 mm en el frente o un costado, retrocede antes de girar. La cámara quedó en el brillo de antes; una foto que aun así sale oscura se aclara en el Victus. Una distancia menor que el radio no es llegada: es contacto, y retrocede. Una caja de borde a borde tampoco fija la meta. Si YOLO está apagado, todo lo mira el modelo grande.
+YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda. La foto se achica a 640 px antes de salir del Victus. En este salón YOLO casi no ve, así que el modelo grande de AWS mira cada foto. Una detección nueva no hace avanzar ni da por llegada hasta que la siguiente foto muestra la caja en un rumbo parecido (±8°). Si la cámara lo pierde, el avance que sale de la memoria sí se ejecuta. La llegada por memoria solo vale cuando esa meta ya quedó fijada. Cada paso guarda qué modelo miró y la confianza de cada caja. El carro gira poco entre medias. Con el objeto a la vista, cada giro es un solo paso corto para que la foto siguiente todavía lo vea. Si el eco de delante cuadra con la caja, va hacia él y no lo rodea. Si lo que tapa el pasillo no cuadra con esa caja, lo rodea y vuelve a mirar. Si hay un eco a menos de radio + 60 mm en el frente o un costado, retrocede antes de girar. La cámara quedó en el brillo de antes; una foto que aun así sale oscura se aclara en el Victus. Una distancia menor que el radio no es llegada: es contacto, y retrocede. Una caja de borde a borde tampoco fija la meta. Si YOLO está apagado, todo lo mira el modelo grande.
 
 Una frase puede pedir algo que no está en la lista, por ejemplo «ve a la persona». El carro lo busca igual. Si la palabra es nueva, queda guardada en el catálogo y aparece en la página la próxima vez.
 
@@ -50,7 +50,7 @@ Una frase puede pedir algo que no está en la lista, por ejemplo «ve a la perso
 3. **VLA (fusión cámara + LiDAR).**
    - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.
    - El LiDAR da la distancia real: el eco que cuadra con el tamaño de la caja, no el más cercano.
-   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 230 mm (radio 150 + 80), unos 8 cm del carro. Por debajo del radio no es llegada. Si algo entra en el ancho del carro antes de eso, el LiDAR corta los motores. Un giro con algo a menos de radio + 60 mm, al frente o a un costado, se cambia por retroceso: al pivotar la esquina sale del radio. El esquive de obstáculos sigue frenando antes, a radio + 100.
+   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 280 mm (radio 150 + 130), antes de los 230 mm donde el firmware corta el avance. Por debajo del radio no es llegada. Si algo entra en el ancho del carro antes de eso, el LiDAR corta los motores. Un giro con algo a menos de radio + 60 mm, al frente o a un costado, se cambia por retroceso: al pivotar la esquina sale del radio. El esquive de obstáculos sigue frenando antes, a radio + 100.
    - Si la cámara pierde el objeto, no gira a otro lado: sigue el último rumbo unos pasos. Un giro menor de 17° no se hace, porque ese pulso se pasa del objetivo.
    - Un objeto bajo que el LiDAR no alcanza cuenta como llegada cuando su caja es grande y toca el borde de abajo de la foto.
 
@@ -134,6 +134,17 @@ El carro para solo si: se suelta el mando, se desconecta el control, se cambia d
 Con el mando la cámara en vivo se apaga: no hay fotos ni modelo en ese enlace. La página entrega la velocidad al momento y el orquestador le manda al carro solo la última, sin hacer fila con las anteriores.
 
 Necesita el firmware **1.7** en el S3 (ver abajo). Con 1.6, el panel dice «flashear 1.7» y el carro no se mueve con el mando.
+
+## Encenderlo
+
+1. En el plano, desde `servicios`: `python3 simulacion/banco.py`. Tiene que terminar con `fallos: 0`. Si ahí no llega, no se pasa al piso.
+2. Cargar en el S3 `navegacion_autonoma/s3_integral/s3_integral.ino`. En `http://192.168.4.1/` la página tiene que decir versión 1.7, con el frente y el radio de 150 mm confirmados.
+3. En el Victus, desde `servicios`: `docker compose --profile modelos up -d --build`.
+4. Abrir `http://localhost:4000/`, entrar y esperar a que los servicios digan LISTO.
+5. Escribir la frase, por ejemplo «ve a la botella», y pulsar IR. PARAR queda siempre a la vista.
+6. En el servidor, `docker compose -f compose.nube.yaml up -d --build`. Sin esa dirección en `LLM_URL` el carro no arranca.
+
+El plano no graba un video del piso: la cámara de ahí es geométrica. El video de la solución se toma en el carro, después de estos pasos.
 
 ## Antes de arrancar los contenedores
 

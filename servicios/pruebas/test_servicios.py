@@ -191,6 +191,10 @@ class Accion(unittest.TestCase):
         primero = decidir("bolsa", _vista(None), _lidar({-85: 800, -95: 820}))
         self.assertEqual(primero["accion"], "girar_derecha")
         self.assertEqual(primero["fuente"], "lidar")
+        # Caja de botella lejos y una pata a 400 mm en el pasillo: se rodea, no se da por llegada.
+        pata = decidir("botella", _vista([470, 430, 530, 520]), _lidar({-5: 400, 0: 400, 5: 400}))
+        self.assertTrue(str(pata["accion"]).startswith("girar"))
+        self.assertEqual(pata["fuente"], "esquive")
         self.assertEqual(primero["distancia"], 800)
         # Lo ya revisado no se vuelve a mirar: tras girar, el frente anterior queda anotado.
         revisados = primero["memoria"]["busqueda"]["revisados"]

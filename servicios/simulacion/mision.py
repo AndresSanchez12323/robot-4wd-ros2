@@ -21,17 +21,15 @@ def correr(botella, pasos=40, patas=(), **pose):
     mundo = Mundo(botella, patas=patas, **pose)
     memoria = None
     seguidas, caja_previa, meta_fija, giro_hecho = 0, None, False, 0.0
-    vista = False
     origen = {"x": round(mundo.x), "y": round(mundo.y), "th": round(mundo.th, 1)}
     relato = []
+    vista, perdio = False, False
     for _paso in range(pasos):
         vision = mundo.ver()
         if vision["visible"]:
             vista = True
         elif vista:
-            relato.append({"accion": "perdida", "distancia": int(mundo.distancia_botella()),
-                           "x": round(mundo.x), "y": round(mundo.y), "th": round(mundo.th, 1)})
-            return _cierre(False, mundo, relato, "La botella salio de la foto", origen)
+            perdio = True
         seguidas, caja_previa = confirmaciones(
             caja_previa, seguidas, vision["visible"], vision.get("caja"), giro=giro_hecho)
         giro_hecho = 0.0
@@ -58,14 +56,14 @@ def correr(botella, pasos=40, patas=(), **pose):
         if accion == "parar":
             cerca = mundo.distancia_botella() <= RADIO + MARGEN_LLEGADA + RADIO_BOTELLA + 40
             return _cierre(cerca and not mundo.choque, mundo, relato,
-                           decision.get("motivo", "") if cerca else "Paro lejos de la botella", origen)
+                           decision.get("motivo", "") if cerca else "Paro lejos de la botella", origen, perdio)
         mundo.aplicar(accion, decision)
         relato[-1].update(x=round(mundo.x), y=round(mundo.y), th=round(mundo.th, 1))
         if mundo.choque:
-            return _cierre(False, mundo, relato, "Choco", origen)
+            return _cierre(False, mundo, relato, "Choco", origen, perdio)
         if accion.startswith("girar_") and isinstance(decision.get("rumbo"), (int, float)):
             giro_hecho = float(decision["rumbo"])
-    return _cierre(False, mundo, relato, "Se acabaron los pasos", origen)
+    return _cierre(False, mundo, relato, "Se acabaron los pasos", origen, perdio)
 
 
 def _pose(memoria):
@@ -80,8 +78,8 @@ def _restaurar(memoria, pose):
         entorno["pose"] = pose
 
 
-def _cierre(llego, mundo, relato, detalle, origen):
-    return {"llego": llego, "choque": mundo.choque, "detalle": detalle,
+def _cierre(llego, mundo, relato, detalle, origen, perdio=False):
+    return {"llego": llego, "choque": mundo.choque, "detalle": detalle, "perdio": perdio,
             "distancia": int(mundo.distancia_botella()), "origen": origen, "pasos": relato,
             "sala": {"ancho": mundo.ancho, "alto": mundo.alto,
                      "botella": [mundo.botella[0], mundo.botella[1]],
