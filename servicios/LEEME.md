@@ -41,7 +41,7 @@ En un salón de universidad se pueden pedir, además: cuaderno 17, lápiz 18, es
 
 En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaza al modelo de 2B, que no cabe bien en la RTX 3050. El mismo modelo atiende al LLM y al VLM. Para que cada foto tarde menos, el servidor usa un solo contexto de 4096, flash attention y como máximo 512 tokens de imagen. El VLM pide como máximo 6 cajas.
 
-YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda. La foto se achica a 640 px antes de salir del Victus. Si YOLO dice que vio el objeto, el modelo grande de AWS mira esa misma foto. La meta se fija solo cuando los dos coinciden: si el modelo grande no lo confirma, esa caja no mueve el carro. Si YOLO no ve nada, el carro gira poco, para que la foto siguiente siga viendo lo mismo, y el modelo grande entra cada dos fotos. Cuando el objetivo ya quedó confirmado, el carro no retoma el barrido: sigue hacia donde lo vio. Si YOLO está apagado, todo lo mira el modelo grande.
+YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda. La foto se achica a 640 px antes de salir del Victus. En este salón YOLO casi no ve, así que el modelo grande de AWS mira cada foto. La meta se fija solo con dos fotos seguidas en las que él también ve el objeto: la primera no hace avanzar ni da por llegada. El carro gira poco entre medias. Si hay un eco a menos de radio + 60 mm en el frente o un costado, retrocede antes de girar. Una distancia menor que el radio no es llegada: es contacto, y retrocede. Una caja de borde a borde tampoco fija la meta. Si YOLO está apagado, todo lo mira el modelo grande.
 
 Una frase puede pedir algo que no está en la lista, por ejemplo «ve a la persona». El carro lo busca igual. Si la palabra es nueva, queda guardada en el catálogo y aparece en la página la próxima vez.
 
@@ -49,8 +49,8 @@ Una frase puede pedir algo que no está en la lista, por ejemplo «ve a la perso
 2. **YOLO busca y el VLM confirma.** Los dos devuelven cajas `bbox_2d` en escala 0-1000. La página dibuja la caja que decidió; la del objetivo sale en verde con ★. YOLO no fija la meta: solo la confirmación del modelo grande.
 3. **VLA (fusión cámara + LiDAR).**
    - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.
-   - El LiDAR da la distancia real: el eco más cercano dentro del ancho de la caja.
-   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 230 mm (radio 150 + 80), unos 8 cm del carro. Si algo entra en el ancho del carro antes de eso, el LiDAR corta los motores. El esquive de obstáculos sigue frenando antes, a radio + 100.
+   - El LiDAR da la distancia real: el eco que cuadra con el tamaño de la caja, no el más cercano.
+   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 230 mm (radio 150 + 80), unos 8 cm del carro. Por debajo del radio no es llegada. Si algo entra en el ancho del carro antes de eso, el LiDAR corta los motores. Un giro con algo a menos de radio + 60 mm, al frente o a un costado, se cambia por retroceso: al pivotar la esquina sale del radio. El esquive de obstáculos sigue frenando antes, a radio + 100.
    - Si la cámara pierde el objeto, no gira a otro lado: sigue el último rumbo unos pasos. Un giro menor de 17° no se hace, porque ese pulso se pasa del objetivo.
    - Un objeto bajo que el LiDAR no alcanza cuenta como llegada cuando su caja es grande y toca el borde de abajo de la foto.
 

@@ -54,17 +54,20 @@ class Navegacion {
     return true;
   }
 
-  // 1 explorar, 2 avanzar, 3 girar a la izquierda, 4 girar a la derecha.
+  // 1 explorar, 2 avanzar, 3 girar a la izquierda, 4 girar a la derecha, 5 retroceder.
   bool aplicarMision(int codigo, const ConfigNavegacion &c, uint32_t ahora) {
     if (codigo == 1) return arrancar(c, ahora);
     if (!c.valida()) { fallar("Configura frente, radio y sentido del LiDAR"); return false; }
-    if (codigo < 2 || codigo > 4) return false;
+    if (codigo < 2 || codigo > 5) return false;
     directa = true;
     libres = 0; retroHecho = false; yawManiobra = 0;
     inicioFase = ahora; ultimoBarrido = UINT32_MAX;
     if (codigo == 2) {
       fase = RECTO; izquierda = derecha = PWM; orden = "avanzar";
       motivo = "Acercandose al objetivo";
+    } else if (codigo == 5) {
+      fase = RECTO; izquierda = derecha = -PWM_RETRO; orden = "retroceder";
+      motivo = "Retrocediendo para no chocar";
     } else if (codigo == 3) {
       sentido = 1; fase = IZQUIERDA; izquierda = -PWM; derecha = PWM;
       orden = "girar_izquierda"; motivo = "Girando a la izquierda hacia el objetivo";
@@ -150,6 +153,26 @@ class Navegacion {
     return ecoFrente(mapa, c, 80.0f);
   }
 
+  bool ecoDetras(const uint16_t *mapa, const ConfigNavegacion &c) const {
+    const float limite = c.radio + 80.0f;
+    for (int i = 0; i < 36; ++i) {
+      if (fabsf(relativo(i, c)) <= 120.0f) continue;
+      const uint16_t d = medida(mapa, i);
+      if (d >= ECO_PROPIO_MM && d < limite) return true;
+    }
+    return false;
+  }
+
+  bool ecoCerca(const uint16_t *mapa, const ConfigNavegacion &c, float extra, float maxGrados) const {
+    const float limite = c.radio + extra;
+    for (int i = 0; i < 36; ++i) {
+      if (fabsf(relativo(i, c)) > maxGrados) continue;
+      const uint16_t d = medida(mapa, i);
+      if (d >= ECO_PROPIO_MM && d < limite) return true;
+    }
+    return false;
+  }
+
   bool vaAChocar(const uint16_t *mapa, const ConfigNavegacion &c) const {
     const float limite = c.radio + 80.0f;
     for (int i = 0; i < 36; ++i) {
@@ -215,6 +238,18 @@ class Navegacion {
     }
     if (directa) {
       if (!sensor) { parar("Mision sin LiDAR"); return; }
+      const bool atras = izquierda < 0 && derecha < 0;
+      if (fase == RECTO && atras) {
+        if (ecoDetras(mapa, c)) { parar("Retroceso con obstaculo detras"); return; }
+        izquierda = derecha = -PWM_RETRO; motivo = "Retrocediendo para no chocar";
+        return;
+      }
+      // Girar pegado a una pata barre la esquina por fuera del radio.
+      if ((fase == IZQUIERDA || fase == DERECHA) && ecoCerca(mapa, c, 60.0f, 100.0f)) {
+        fase = RECTO; izquierda = derecha = -PWM_RETRO; orden = "retroceder";
+        motivo = "Retrocedo: no hay espacio para girar";
+        return;
+      }
       if (fase == RECTO && vaAChocar(mapa, c)) { parar("Parado al lado del objetivo"); return; }
       if (fase == RECTO) {
         izquierda = derecha = PWM; motivo = "Acercandose al objetivo";

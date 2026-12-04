@@ -144,6 +144,19 @@ int main() {
   assert(mision.aplicarMision(3, c, 400));
   mision.actualizar(mapa, c, false, 5, 500);
   assert(!mision.activa() && strcmp(mision.motivo, "Mision sin LiDAR") == 0);
+  // Una pata a 160 mm no deja pivotar: la esquina se iria contra ella.
+  Navegacion pegado;
+  std::fill_n(mapa, 72, 2000);
+  mapa[0] = 160; mapa[1] = 160;
+  assert(pegado.aplicarMision(3, c, 0));
+  pegado.actualizar(mapa, c, true, 1, 100);
+  assert(pegado.izquierda == -Navegacion::PWM_RETRO && pegado.derecha == -Navegacion::PWM_RETRO);
+  assert(strcmp(pegado.motivo, "Retrocedo: no hay espacio para girar") == 0);
+  Navegacion atras;
+  std::fill_n(mapa, 72, 2000);
+  assert(atras.aplicarMision(5, c, 0));
+  atras.actualizar(mapa, c, true, 1, 100);
+  assert(atras.izquierda == -Navegacion::PWM_RETRO && atras.derecha == -Navegacion::PWM_RETRO);
   // Mando manual: velocidad proporcional, reversa, vence sin senal y el LiDAR quita el avance.
   Navegacion mando;
   std::fill_n(mapa, 72, 2000);

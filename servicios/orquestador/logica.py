@@ -1,15 +1,14 @@
 """Reglas de la saga: cuando se llego, como seguir buscando y cuando hay que parar."""
 
-ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
+ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "retroceder", "parar")
 PWM_MANDO = 140
 
 
 def confirmar_con_vlm(vision, consultar):
     """True si esta foto tiene que pasar por el modelo grande antes de fijar la meta.
 
-    YOLO solo busca. Si dice que vio el objeto, el modelo de AWS mira la misma foto
-    y la meta se fija solo si el tambien lo confirma. Si YOLO no ve nada, AWS entra
-    solo cada varios intentos.
+    YOLO solo busca. El modelo de AWS mira cada foto. La meta se fija cuando el
+    tambien lo confirma dos veces seguidas. Si YOLO no ve nada, AWS igual mira.
     """
     if not isinstance(vision, dict) or vision.get("visible") is True:
         return True
@@ -37,6 +36,8 @@ def seguir_busqueda(accion, sentido, _frente_libre, pasos_sin_ver):
         return "girar_izquierda", 1, 0
     if accion == "girar_derecha":
         return "girar_derecha", -1, 0
+    if accion == "retroceder":
+        return "retroceder", sentido, 0
     sentido = -1 if sentido < 0 else 1
     return "explorar", sentido, pasos_sin_ver + 1
 

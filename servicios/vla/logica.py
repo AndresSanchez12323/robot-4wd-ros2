@@ -4,7 +4,7 @@ Convencion: angulos en grados relativos al frente del carro, positivos hacia la 
 (igual que el LiDAR configurado en el S3). La caja viene en escala 0-1000 de la foto.
 
 1. Camara: el centro de la caja da el rumbo = (0,5 - cx) * campo_de_vision.
-2. LiDAR: la distancia real al objeto es el eco mas cercano dentro del ancho angular de la caja.
+2. LiDAR: dentro del ancho de la caja se elige el eco que cuadra con su tamano, no el mas cercano.
 3. Borde: si el objetivo sale cortado por un lado de la foto, su centro real esta mas alla.
    El rumbo se corrige con el objeto del LiDAR que continua fuera de cuadro (o con el borde).
 4. Memoria: si la camara pierde el objeto (muy cerca o fuera de cuadro), se sigue el ultimo
@@ -20,12 +20,14 @@ Convencion: angulos en grados relativos al frente del carro, positivos hacia la 
 
 import math
 
-ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
+ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "retroceder", "parar")
 ECO_PROPIO = 80
 TOLERANCIA_GRADOS = 12.0
 # El giro mas corto dura 0,15 s (~17 grados). Por debajo de eso el carro se pasa del objetivo.
 GIRO_MIN_GRADOS = 17.0
 MARGEN_LLEGADA = 80       # mm por encima del radio: el LiDAR corta aqui para no chocar
+HOLGURA_GIRO = 60         # mm: con algo mas cerca, en el frente o un costado, no se pivota
+ANCHO_TIPICO_MM = 120     # ancho real supuesto para casar la caja con un eco
 GRADOS_POR_SEGUNDO = 110.0
 PASOS_MEMORIA = 5
 BORDE = 25                # una caja a menos de 25/1000 del lado esta cortada
@@ -54,12 +56,29 @@ def _normal(a):
     return round((a + 180.0) % 360.0 - 180.0, 1)
 
 
+def _ecos(celdas, rumbo, semiancho):
+    semiancho = max(6.0, min(25.0, semiancho))
+    return [int(d) for angulo, d in celdas
+            if isinstance(d, (int, float)) and d >= ECO_PROPIO and _diferencia(angulo, rumbo) <= semiancho]
+
+
 def distancia_en(celdas, rumbo, semiancho):
     """Eco mas cercano en [rumbo - semiancho, rumbo + semiancho]. 0 si no hay eco."""
-    semiancho = max(6.0, min(25.0, semiancho))
-    cercanas = [int(d) for angulo, d in celdas
-                if isinstance(d, (int, float)) and d >= ECO_PROPIO and _diferencia(angulo, rumbo) <= semiancho]
+    cercanas = _ecos(celdas, rumbo, semiancho)
     return min(cercanas) if cercanas else 0
+
+
+def distancia_que_cuadra(celdas, rumbo, semiancho, ancho_angular):
+    """Eco del sector cuyo alejamiento cuadra con el ancho de la caja. Una caja pequena
+    no puede ser la pata de al lado: esa queda mas cerca y se ve grande."""
+    candidatas = _ecos(celdas, rumbo, semiancho)
+    if not candidatas:
+        return 0
+    if len(candidatas) == 1 or not ancho_angular or ancho_angular < 1:
+        return min(candidatas)
+    media = math.radians(min(float(ancho_angular), 80.0) / 2.0)
+    esperada = (ANCHO_TIPICO_MM / 2.0) / math.tan(media)
+    return min(candidatas, key=lambda d: abs(math.log(max(d, 1) / esperada)))
 
 
 def _celdas(lidar):
@@ -149,6 +168,18 @@ def _cerca_por_camara(caja):
     return caja[3] >= 920 and (caja[2] - caja[0]) * (caja[3] - caja[1]) >= 90_000
 
 
+def _caja_llena(caja):
+    """La caja va de borde a borde: puede ser la pata que ya tapa la camara, no el objetivo."""
+    return caja[2] - caja[0] >= 850 and caja[3] - caja[1] >= 700
+
+
+def _pegado(celdas, radio):
+    """Algo en el frente o un costado, mas cerca que radio+60. Girar ahi barre la esquina."""
+    limite = radio + HOLGURA_GIRO
+    return any(isinstance(d, (int, float)) and ECO_PROPIO <= d < limite and abs(angulo) <= 100
+               for angulo, d in celdas)
+
+
 def _resultado(accion, motivo, rumbo=None, distancia=0, fuente="", segundos=None, memoria=None):
     salida = {"accion": accion, "motivo": motivo, "rumbo": rumbo, "distancia": int(distancia or 0),
               "fuente": fuente, "memoria": memoria}
@@ -216,9 +247,15 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
             rumbo, por = _rumbo_cortado(caja, corte, objetos, campo)
         else:
             rumbo, por = rumbo_de(caja, campo), ""
-        distancia = distancia_en(celdas, rumbo, ancho_de(caja, campo) / 2 + 4)
+        distancia = distancia_que_cuadra(celdas, rumbo, ancho_de(caja, campo) / 2 + 4, ancho_de(caja, campo))
         fuente = "camara+lidar" if distancia else "camara"
         nueva = {"rumbo": rumbo, "distancia": distancia, "pasos": 0}
+        if distancia and distancia < radio:
+            return _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % distancia,
+                              rumbo, distancia, fuente, 0.45, nueva)
+        if _caja_llena(caja):
+            return _resultado("retroceder", "La caja llena la foto; retrocedo y miro otra vez",
+                              rumbo, distancia, fuente, 0.4, nueva)
         if corte and abs(rumbo) > GIRO_MIN_GRADOS:
             accion, segundos, girado = _giro(rumbo)
             nueva["rumbo"] = round(rumbo - girado if rumbo > 0 else rumbo + girado, 1)
@@ -319,7 +356,7 @@ def anotar_mapa(entorno, destino, vision, celdas, campo):
         if not isinstance(caja, list) or len(caja) != 4:
             continue
         rumbo = rumbo_de(caja, campo)
-        distancia = distancia_en(celdas, rumbo, ancho_de(caja, campo) / 2 + 4)
+        distancia = distancia_que_cuadra(celdas, rumbo, ancho_de(caja, campo) / 2 + 4, ancho_de(caja, campo))
         if not distancia or distancia > ALCANCE_MAPA:
             continue
         etiqueta = _normal_nombre(destino if objeto.get("objetivo") else objeto.get("etiqueta"))
@@ -387,6 +424,10 @@ def _mover_pose(entorno, decision, celdas, radio):
         if isinstance(rumbo, (int, float)) and rumbo:
             girado = min(girado, abs(rumbo))
         pose["th"] = _normal(pose["th"] + (girado if accion == "girar_izquierda" else -girado))
+    elif accion == "retroceder":
+        recorrido = MM_POR_SEGUNDO * 0.7 * (segundos or 0.4)
+        pose["x"] -= recorrido * math.cos(math.radians(pose["th"]))
+        pose["y"] -= recorrido * math.sin(math.radians(pose["th"]))
     elif accion in ("avanzar", "explorar"):
         frente = distancia_en(celdas, 0.0, 10)
         tope = max(0, frente - radio - 80) if frente else 10_000
@@ -483,6 +524,10 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
         rodeo = None
     elif rodeo or decision["accion"] == "avanzar":
         decision, rodeo = _rodeo(destino, decision, rodeo, celdas, radio, corta)
+    if str(decision.get("accion", "")).startswith("girar") and _pegado(celdas, radio):
+        decision = _resultado("retroceder", "Hay algo a menos de %d mm; retrocedo antes de girar" % (radio + HOLGURA_GIRO),
+                              fuente="esquive", segundos=0.4, memoria=decision.get("memoria"))
+        rodeo = None
     decision = _con_segundos(decision, celdas, radio)
     _mover_pose(entorno, decision, celdas, radio)
     nueva = dict(decision.get("memoria") or {})

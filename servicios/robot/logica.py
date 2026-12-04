@@ -4,7 +4,7 @@ import math
 import threading
 import time
 
-ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar", "manual")
+ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "retroceder", "parar", "manual")
 VERSIONES = ("1.6", "1.7")
 VERSION_MANDO = "1.7"
 PWM_MAXIMO = 140

@@ -27,7 +27,7 @@ from urllib.request import Request, urlopen
 RAIZ = Path(__file__).resolve().parents[1]
 TOKEN = "token-de-prueba-0123456789"
 JPEG = b"\xff\xd8" + b"\x10" * 300 + b"\xff\xd9"
-MOVER = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "manual")
+MOVER = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "retroceder", "manual")
 HAY_GATEWAY = shutil.which("node") and (RAIZ / "gateway" / "node_modules").is_dir()
 
 

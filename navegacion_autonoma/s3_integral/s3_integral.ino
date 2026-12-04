@@ -232,6 +232,7 @@ int codigoMision(const char *accion) {
   if (strcmp(accion, "avanzar") == 0) return 2;
   if (strcmp(accion, "girar_izquierda") == 0) return 3;
   if (strcmp(accion, "girar_derecha") == 0) return 4;
+  if (strcmp(accion, "retroceder") == 0) return 5;
   return 0;
 }
 

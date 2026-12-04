@@ -103,18 +103,30 @@ class Accion(unittest.TestCase):
         # Caja centrada: rumbo 0, el LiDAR ve algo a 900 mm en el frente -> avanza.
         decision = decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 900, -5: 950}))
         self.assertEqual(decision["accion"], "avanzar")
-        self.assertEqual(decision["distancia"], 900)
+        # Dos ecos parecidos: se queda el que cuadra con el ancho de la caja, no el mas corto.
+        self.assertEqual(decision["distancia"], 950)
         self.assertEqual(decision["fuente"], "camara+lidar")
         self.assertEqual(decision["memoria"]["pasos"], 0)
-        # A 250 mm todavia falta: el tope es radio 150 + 80 = 230 mm.
-        self.assertEqual(decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 250}))["accion"], "avanzar")
-        self.assertEqual(decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 180}))["accion"], "parar")
+        # A 250 mm todavia falta: el tope es radio 150 + 80 = 230 mm. La caja es ancha, como se ve de cerca.
+        cerca = [200, 100, 800, 900]
+        self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 250}))["accion"], "avanzar")
+        self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 180}))["accion"], "parar")
         # Caja a la izquierda de la foto: rumbo positivo -> gira a la izquierda, con tiempo proporcional.
         izquierda = decidir("gaseosa", _vista([50, 400, 150, 600]), _lidar())
         self.assertEqual(izquierda["accion"], "girar_izquierda")
         self.assertAlmostEqual(izquierda["rumbo"], 24.0)
         self.assertTrue(0.15 <= izquierda["segundos"] <= 0.6)
         self.assertEqual(decidir("gaseosa", _vista([850, 400, 950, 600]), _lidar())["accion"], "girar_derecha")
+        # 140 mm es menos que el radio: contacto, no llegada.
+        self.assertEqual(decidir("botella", _vista([450, 400, 550, 700]), _lidar({5: 140}))["accion"], "retroceder")
+        # Caja diminuta: cuadra el eco lejano, no la pata cercana del mismo sector.
+        lejos = decidir("botella", _vista([470, 430, 530, 520]), _lidar({0: 1938, 5: 685}))
+        self.assertEqual(lejos["distancia"], 1938)
+        self.assertEqual(lejos["accion"], "avanzar")
+        # La pata que llena la foto no se da por llegada.
+        self.assertEqual(decidir("botella", _vista([0, 0, 1000, 980]), _lidar({5: 200}))["accion"], "retroceder")
+        # Girar con algo a 160 mm barre la esquina: primero retrocede.
+        self.assertEqual(decidir("bolsa", _vista(None), _lidar({20: 160}))["accion"], "retroceder")
         # Un desvio menor al pulso minimo no gira: ese giro se pasaria del objetivo.
         self.assertEqual(decidir("gaseosa", _vista([250, 400, 420, 700]), _lidar({5: 900}))["accion"], "avanzar")
         # Sin objetivo y sin memoria: no avanza a ciegas, gira para revisar otra parte.
