@@ -16,7 +16,7 @@ from llm.logica import catalogo_valido, normalizar
 from monitor.logica import revisar
 from orquestador.logica import (Vigia, confirmaciones, confirmar_con_vlm, esperar_otra_foto,
                                 llegada, seguir_busqueda)
-from robot.logica import Permiso, achicar_jpeg, en_marcha, resumen_lidar, robot_util
+from robot.logica import Permiso, achicar_jpeg, aclarar, en_marcha, resumen_lidar, robot_util
 from vla.logica import anotar_mapa, decidir, objetos_lidar
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, mensaje, ver
 from detector.logica import armar, clases_para
@@ -108,9 +108,10 @@ class Accion(unittest.TestCase):
         self.assertEqual(decision["distancia"], 950)
         self.assertEqual(decision["fuente"], "camara+lidar")
         self.assertEqual(decision["memoria"]["pasos"], 0)
-        # A 250 mm todavia falta: el tope es radio 150 + 80 = 230 mm. La caja es ancha, como se ve de cerca.
+        # A 300 mm todavia falta: el tope es radio 150 + 130 = 280 mm, antes de donde frena el firmware.
         cerca = [200, 100, 800, 900]
-        self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 250}))["accion"], "avanzar")
+        self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 300}))["accion"], "avanzar")
+        self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 260}))["accion"], "parar")
         self.assertEqual(decidir("gaseosa", _vista(cerca), _lidar({5: 180}))["accion"], "parar")
         # Caja a la izquierda de la foto: rumbo positivo -> gira a la izquierda, con tiempo proporcional.
         izquierda = decidir("gaseosa", _vista([50, 400, 150, 600]), _lidar())
@@ -142,8 +143,11 @@ class Accion(unittest.TestCase):
         sigue = decidir("gaseosa", _vista(None), _lidar({5: 600}), memoria)
         self.assertEqual(sigue["accion"], "avanzar")
         self.assertEqual(sigue["fuente"], "lidar+memoria")
-        llego = decidir("gaseosa", _vista(None), _lidar({5: 180}), sigue["memoria"])
-        self.assertEqual(llego["accion"], "parar")
+        # Cerca y al frente la camara lo tendria que ver: sin camara no hay llegada, se busca de nuevo.
+        pegado = decidir("gaseosa", _vista(None), _lidar({5: 400}), sigue["memoria"])
+        self.assertNotEqual(pegado["accion"], "parar")
+        self.assertNotEqual(pegado["accion"], "avanzar")
+        self.assertNotIn("rumbo", pegado["memoria"])
         # De 1288 mm a 178 mm en un paso no es la misma botella: algo se cruzo, no se da por llegada.
         cruzado = decidir("botella", _vista(None), _lidar({5: 178}), {"rumbo": 1.0, "distancia": 1288, "pasos": 1})
         self.assertNotEqual(cruzado["accion"], "parar")
@@ -315,6 +319,22 @@ class Vision(unittest.TestCase):
         vista["objetos"][0]["confianza"] = 0.9
         anotar_mapa(entorno, "botella", vista, celdas, 60.0)
         self.assertEqual([o["etiqueta"] for o in entorno["mapa"]], ["botella"])
+
+    def test_la_foto_oscura_se_aclara_y_la_clara_no(self):
+        try:
+            from PIL import Image, ImageStat
+        except ImportError:
+            self.skipTest("sin Pillow")
+        oscura = Image.new("RGB", (64, 48), (10, 10, 10))
+        for x in range(20, 40):
+            for y in range(10, 40):
+                oscura.putpixel((x, y), (30, 40, 35))
+        clara, cambio = aclarar(oscura)
+        self.assertTrue(cambio)
+        self.assertGreater(clara.convert("L").getpixel((30, 25)), 90)   # lo que estaba en 35 se ve
+        self.assertEqual(clara.getpixel((0, 0)), (0, 0, 0))   # el negro sigue negro, sin velo gris
+        normal = Image.new("RGB", (64, 48), (150, 150, 150))
+        self.assertFalse(aclarar(normal)[1])
 
     def test_camara_en_vivo_detecta_sin_objetivo(self):
         vivo = mensaje("", "Zm90bw==")["messages"][1]["content"][1]["text"]

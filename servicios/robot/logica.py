@@ -75,8 +75,36 @@ def captura_valida(tipo, bruto):
     return tipo == "image/jpeg" and 4 <= len(bruto) <= 1_200_000 and bruto.startswith(b"\xff\xd8")
 
 
+BRILLO_MINIMO = 95      # media de luminancia (0-255) por debajo de la cual la foto se aclara
+BRILLO_META = 115
+
+
+def aclarar(imagen):
+    """Sube la foto oscura: resta el negro del sensor y aplica una curva gamma. Devuelve (imagen, cambio)."""
+    import math
+    gris = imagen.convert("L")
+    histograma = gris.histogram()
+    total = float(sum(histograma)) or 1.0
+    media = sum(i * n for i, n in enumerate(histograma)) / total
+    if media >= BRILLO_MINIMO:
+        return imagen, False
+    # Negro: el 2 % mas oscuro. Sin restarlo, la curva lo vuelve un velo gris.
+    acumulado, negro = 0, 0
+    for valor, cuenta in enumerate(histograma):
+        acumulado += cuenta
+        if acumulado >= total * 0.02:
+            negro = valor
+            break
+    negro = min(negro, 40)
+    escala = 255.0 / (255 - negro)
+    media = max(4.0, (media - negro) * escala)
+    gamma = max(0.3, min(1.0, math.log(BRILLO_META / 255.0) / math.log(media / 255.0)))
+    tabla = [min(255, int(round(255.0 * (max(0, v - negro) * escala / 255.0) ** gamma))) for v in range(256)]
+    return imagen.point(tabla * 3), True
+
+
 def achicar_jpeg(datos, lado=640, calidad=70):
-    """Baja la foto al tamaño que usa YOLO. Si no se puede, devuelve la original."""
+    """Baja la foto al tamano que usa YOLO y aclara la que sale oscura. Si no se puede, la original."""
     if not isinstance(datos, (bytes, bytearray)) or len(datos) < 4:
         return datos
     try:
@@ -89,12 +117,13 @@ def achicar_jpeg(datos, lado=640, calidad=70):
         if mayor > lado:
             escala = lado / float(mayor)
             imagen = imagen.resize((max(1, int(ancho * escala)), max(1, int(alto * escala))), Image.BILINEAR)
+        imagen, aclarada = aclarar(imagen)
         salida = io.BytesIO()
         imagen.save(salida, format="JPEG", quality=calidad)
         nuevo = salida.getvalue()
     except Exception:
         return bytes(datos)
-    if not nuevo.startswith(b"\xff\xd8") or len(nuevo) >= len(datos):
+    if not nuevo.startswith(b"\xff\xd8") or (len(nuevo) >= len(datos) and not aclarada):
         return bytes(datos)
     return nuevo
 

@@ -25,7 +25,8 @@ ECO_PROPIO = 80
 TOLERANCIA_GRADOS = 12.0
 # El giro mas corto dura 0,15 s (~17 grados). Por debajo de eso el carro se pasa del objetivo.
 GIRO_MIN_GRADOS = 17.0
-MARGEN_LLEGADA = 80       # mm por encima del radio: el LiDAR corta aqui para no chocar
+MARGEN_LLEGADA = 130      # mm sobre el radio: para antes de los radio+80 donde frena el firmware
+CERCA_SIN_CAMARA = 450    # mm: mas cerca la camara ya tendria que ver el objeto
 HOLGURA_GIRO = 60         # mm: con algo mas cerca, en el frente o un costado, no se pivota
 ANCHO_TIPICO_MM = 120     # ancho real supuesto para casar la caja con un eco
 GRADOS_POR_SEGUNDO = 110.0
@@ -288,9 +289,11 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         sigue_ahi = bool(distancia) and (not esperada or
                                          esperada - ACERCAMIENTO_MAX_MM <= distancia <= esperada * 1.3 + 100)
         if abs(rumbo) <= GIRO_MIN_GRADOS:
-            if sigue_ahi and distancia <= llegada:
-                return _resultado("parar", "Llegue: el LiDAR siente %s a %d mm" % (destino, distancia),
-                                  rumbo, distancia, "lidar+memoria")
+            if sigue_ahi and distancia <= CERCA_SIN_CAMARA:
+                # Tan cerca y al frente la camara lo veria. No lo ve: el eco es otra cosa (una
+                # rejilla, una pata). Sin camara no se da por llegada: se olvida y se busca de nuevo.
+                sin_rumbo = {k: v for k, v in memoria.items() if k not in ("rumbo", "distancia", "pasos")}
+                return _buscar(destino, objetos, sin_rumbo, campo)
             texto = ("La camara lo perdio; el LiDAR lo sigue a %d mm" % distancia if sigue_ahi
                      else "Lo acabo de ver al frente; no giro a otro lado")
             return _resultado("avanzar", texto, rumbo, distancia or esperada, "memoria" if not sigue_ahi else "lidar+memoria",

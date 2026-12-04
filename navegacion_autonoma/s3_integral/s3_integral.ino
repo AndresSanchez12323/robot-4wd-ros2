@@ -295,9 +295,9 @@ esp_err_t pararWeb(httpd_req_t *req) {
 
 esp_err_t capturaWeb(httpd_req_t *req) {
   if (!camaraIniciada) return httpd_resp_send_500(req);
-  // Dos cuadros de margen: la exposicion automatica necesita ver la escena nueva
+  // Cuatro cuadros de margen: la exposicion automatica necesita ver la escena nueva
   // antes de la foto que se manda. Si no, sale el interior negro contra la ventana.
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < 4; ++i) {
     camera_fb_t *vieja = esp_camera_fb_get();
     if (vieja) esp_camera_fb_return(vieja);
     vTaskDelay(pdMS_TO_TICKS(80));
@@ -408,7 +408,7 @@ bool iniciarCamara() {
       // (ae_level) para el contraluz de las ventanas. El tamano sigue en SVGA.
       sensor->set_brightness(sensor, 0);
       sensor->set_ae_level(sensor, 2);
-      sensor->set_gainceiling(sensor, GAINCEILING_8X);
+      sensor->set_gainceiling(sensor, GAINCEILING_32X);   // de noche 8X dejaba la foto casi negra
       sensor->set_whitebal(sensor, 1);
       sensor->set_awb_gain(sensor, 1);
       sensor->set_wb_mode(sensor, 0);
