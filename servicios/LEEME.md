@@ -194,10 +194,14 @@ Estas pruebas de PC no mueven el carro:
 
 ```bash
 python3 pruebas/test_servicios.py
+python3 pruebas/test_simulacion.py  # el carro del plano llega a la botella con el VLA real
+python3 simulacion/mision.py        # imprime el recorrido, al frente y a la izquierda
 python3 pruebas/test_puente_mando.py
 python3 pruebas/test_apagar.py      # levanta todos los servicios y apaga cada uno en plena marcha
 (cd gateway && npm test)            # GraphQL e inicio de sesión
 ```
+
+`simulacion/mision.py` es el carro virtual. Usa el mismo VLA y las mismas reglas del orquestador, con un LiDAR de rayos y una cámara geométrica: si la botella entra en los 60 grados, la foto la marca. El giro incluye la inercia medida. No llama al modelo de AWS y no mueve motores. Si ahí no llega, no se pasa al piso. El modelo y la luz del salón siguen probándose en el carro.
 
 `test_apagar.py` arranca los mismos `app.py` e `index.js` de los contenedores, con un carro y un modelo simulados. Necesita `npm ci` en `gateway/` para incluir el gateway. Comprueba que, con todo encendido, el carro sigue buscando, y que al apagar cada uno de los nueve servicios no vuelve a recibir órdenes de movimiento. Lo repite con la pila de la nube (robot detrás del puente y del agente, también apagando esos dos) y con el mando PS4: soltar el mando o apagar orquestador, monitor, puente, agente o robot deja el carro quieto.
 

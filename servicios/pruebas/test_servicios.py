@@ -149,7 +149,7 @@ class Accion(unittest.TestCase):
         botella = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 535}))
         self.assertEqual(botella["accion"], "avanzar")
         self.assertEqual(botella["distancia"], 532)
-        pegada = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 260}))
+        pegada = decidir("botella", _vista([200, 0, 800, 900]), _lidar({-5: 900, 5: 260}))
         self.assertEqual(pegada["accion"], "parar")
         memoria = {"rumbo": 2.0, "distancia": 700, "pasos": 0}
         sigue = decidir("gaseosa", _vista(None), _lidar({5: 600}), memoria)
@@ -232,7 +232,7 @@ class Accion(unittest.TestCase):
         botella = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 535}))
         self.assertEqual(botella["accion"], "avanzar")
         self.assertEqual(botella["distancia"], 532)
-        pegada = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 260}))
+        pegada = decidir("botella", _vista([200, 0, 800, 900]), _lidar({-5: 900, 5: 260}))
         self.assertEqual(pegada["accion"], "parar")
         # Botella transparente que llena la foto de alto: el LiDAR no la ve y lo que tapa a 33 cm
         # es ella o algo pegado a ella. Llego, no la rodea (antes giraba y la perdia).

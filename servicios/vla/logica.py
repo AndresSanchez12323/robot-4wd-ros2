@@ -75,16 +75,31 @@ def distancia_en(celdas, rumbo, semiancho):
     return min(cercanas) if cercanas else 0
 
 
+def _esperada(ancho_angular):
+    if not ancho_angular or ancho_angular < 1:
+        return 0
+    media = math.radians(min(float(ancho_angular), 80.0) / 2.0)
+    if media < 1e-3:
+        return 0
+    return (ANCHO_TIPICO_MM / 2.0) / math.tan(media)
+
+
+def _cuadra(distancia, esperada):
+    """Un eco a la mitad o al doble de lo que la caja sugiere es otra cosa."""
+    if not esperada:
+        return True
+    return esperada / 2.2 <= distancia <= esperada * 2.2
+
+
 def distancia_que_cuadra(celdas, rumbo, semiancho, ancho_angular):
     """Eco del sector cuyo alejamiento cuadra con el ancho de la caja. Una caja pequena
     no puede ser la pata de al lado: esa queda mas cerca y se ve grande."""
-    candidatas = _ecos(celdas, rumbo, semiancho)
+    candidatas = [d for d in _ecos(celdas, rumbo, semiancho) if _cuadra(d, _esperada(ancho_angular))]
     if not candidatas:
         return 0
-    if len(candidatas) == 1 or not ancho_angular or ancho_angular < 1:
+    esperada = _esperada(ancho_angular)
+    if len(candidatas) == 1 or not esperada:
         return min(candidatas)
-    media = math.radians(min(float(ancho_angular), 80.0) / 2.0)
-    esperada = (ANCHO_TIPICO_MM / 2.0) / math.tan(media)
     return min(candidatas, key=lambda d: abs(math.log(max(d, 1) / esperada)))
 
 
@@ -263,9 +278,10 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         distancia = distancia_que_cuadra(celdas, rumbo, ancho_de(caja, campo) / 2 + 4, ancho_de(caja, campo))
         fuente = "camara+lidar" if distancia else "camara"
         nueva = {"rumbo": rumbo, "distancia": distancia, "pasos": 0}
-        if distancia and distancia < radio:
-            return _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % distancia,
-                              rumbo, distancia, fuente, 0.45, nueva)
+        proxima = distancia_en(celdas, rumbo, ancho_de(caja, campo) / 2 + 4)
+        if proxima and proxima < radio:
+            return _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % proxima,
+                              rumbo, proxima, fuente, 0.45, nueva)
         if _caja_llena(caja):
             return _resultado("retroceder", "La caja llena la foto; retrocedo y miro otra vez",
                               rumbo, distancia, fuente, 0.4, nueva)
@@ -274,8 +290,9 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
             firmado = girado if rumbo > 0 else -girado
             nueva["rumbo"] = round(rumbo - firmado, 1)
             detalle = "el LiDAR lo sigue fuera de cuadro" if por == "lidar" else "giro hacia ese borde"
+            nombre_fuente = "camara+lidar+borde" if por == "lidar" else fuente + "+borde"
             return _resultado(accion, "%s sale cortado a la %s; un paso para que siga en la foto" % (destino, corte),
-                              firmado, distancia, fuente + "+borde", segundos, nueva)
+                              firmado, distancia, nombre_fuente, segundos, nueva)
         if abs(rumbo) <= GIRO_MIN_GRADOS:
             if distancia and distancia <= llegada:
                 return _resultado("parar", "Llegue: %s al frente a %d mm" % (destino, distancia),
@@ -511,6 +528,9 @@ def _tapa_es_objetivo(celdas, radio, vision, decision, campo):
         if d < ECO_PROPIO or _diferencia(angulo, rumbo) > semiancho:
             continue
         if abs(d * math.cos(math.radians(angulo)) - cerca) <= 100:
+            # La pata de delante no es la botella: la caja, por su tamano, dice que esta mas lejos.
+            if not _cuadra(cerca, _esperada(ancho_de(caja, campo))):
+                return 0, False
             return cerca, False
     if caja[3] - caja[1] >= CAJA_ALTA and cerca <= TAPA_CERCA_MM:
         return cerca, True
