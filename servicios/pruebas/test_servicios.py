@@ -144,6 +144,9 @@ class Accion(unittest.TestCase):
         self.assertEqual(sigue["fuente"], "lidar+memoria")
         llego = decidir("gaseosa", _vista(None), _lidar({5: 180}), sigue["memoria"])
         self.assertEqual(llego["accion"], "parar")
+        # De 1288 mm a 178 mm en un paso no es la misma botella: algo se cruzo, no se da por llegada.
+        cruzado = decidir("botella", _vista(None), _lidar({5: 178}), {"rumbo": 1.0, "distancia": 1288, "pasos": 1})
+        self.assertNotEqual(cruzado["accion"], "parar")
         # Lo acaba de ver al frente y el LiDAR no lo distingue: no gira a otro lado.
         sigue_frente = decidir("gaseosa", _vista(None), _lidar(), memoria)
         self.assertEqual(sigue_frente["accion"], "avanzar")

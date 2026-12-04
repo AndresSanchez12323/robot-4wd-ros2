@@ -283,7 +283,10 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         esperada = memoria.get("distancia") if isinstance(memoria.get("distancia"), int) else 0
         distancia = distancia_en(celdas, rumbo, 12)
         nueva = {"rumbo": rumbo, "distancia": distancia or esperada, "pasos": memoria["pasos"] + 1}
-        sigue_ahi = bool(distancia) and (not esperada or distancia <= esperada * 1.3 + 100)
+        # El eco es el mismo objeto solo si cuadra con lo que el carro alcanzo a avanzar:
+        # de 1288 mm no se pasa a 178 mm en un paso; eso es otra cosa que se cruzo.
+        sigue_ahi = bool(distancia) and (not esperada or
+                                         esperada - ACERCAMIENTO_MAX_MM <= distancia <= esperada * 1.3 + 100)
         if abs(rumbo) <= GIRO_MIN_GRADOS:
             if sigue_ahi and distancia <= llegada:
                 return _resultado("parar", "Llegue: el LiDAR siente %s a %d mm" % (destino, distancia),
@@ -318,6 +321,7 @@ BUSCANDO = ("barrido", "lidar", "exploracion")
 
 
 MIN_CONFIANZA_MAPA = 0.5
+ACERCAMIENTO_MAX_MM = 550   # un avance (1.2 s a ~300 mm/s) mas holgura del LiDAR
 
 
 def _normal_nombre(texto):
