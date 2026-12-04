@@ -317,6 +317,9 @@ USOS_RECUERDO = 4
 BUSCANDO = ("barrido", "lidar", "exploracion")
 
 
+MIN_CONFIANZA_MAPA = 0.5
+
+
 def _normal_nombre(texto):
     return str(texto or "").strip().lower().translate(str.maketrans("áéíóúüñ", "aeiouun"))
 
@@ -362,6 +365,11 @@ def anotar_mapa(entorno, destino, vision, celdas, campo):
         etiqueta = _normal_nombre(destino if objeto.get("objetivo") else objeto.get("etiqueta"))
         if not etiqueta:
             continue
+        confianza = objeto.get("confianza")
+        if isinstance(confianza, (int, float)) and confianza < MIN_CONFIANZA_MAPA:
+            continue   # una caja dudosa no se recuerda: luego llevaria al carro a un objeto que no existe
+        if not objeto.get("objetivo") and etiqueta == _normal_nombre(destino):
+            continue   # la vision la descarto como el objetivo: no puede volver como recuerdo del objetivo
         x, y = _a_mundo(entorno["pose"], rumbo, distancia)
         igual = next((o for o in entorno["mapa"] if o["etiqueta"] == etiqueta
                       and math.hypot(o["x"] - x, o["y"] - y) <= MISMO_OBJETO_MM), None)

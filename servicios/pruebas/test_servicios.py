@@ -17,7 +17,7 @@ from monitor.logica import revisar
 from orquestador.logica import (Vigia, confirmaciones, confirmar_con_vlm, esperar_otra_foto,
                                 llegada, seguir_busqueda)
 from robot.logica import Permiso, achicar_jpeg, en_marcha, resumen_lidar, robot_util
-from vla.logica import decidir, objetos_lidar
+from vla.logica import anotar_mapa, decidir, objetos_lidar
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, mensaje, ver
 from detector.logica import armar, clases_para
 
@@ -299,6 +299,19 @@ class Vision(unittest.TestCase):
         dudosa = extraer('[{"etiqueta":"botella","bbox_2d":[625,0,867,445],"es_objetivo":true,"confianza":0.15}]')
         self.assertFalse(dudosa["visible"])
         self.assertFalse(dudosa["objetos"][0]["objetivo"])
+
+    def test_el_mapa_no_recuerda_cajas_dudosas(self):
+        celdas = [(float(a), 600) for a in range(-30, 31, 5)]
+        entorno = {"pose": {"x": 0.0, "y": 0.0, "th": 0.0}, "mapa": [], "paso": 1}
+        vista = {"visible": False, "caja": None, "objetos": [
+            {"etiqueta": "botella", "caja": [450, 100, 550, 600], "objetivo": False, "confianza": 0.1},
+            {"etiqueta": "silla", "caja": [100, 0, 300, 600], "objetivo": False, "confianza": 0.2}]}
+        anotar_mapa(entorno, "botella", vista, celdas, 60.0)
+        self.assertEqual(entorno["mapa"], [])
+        vista["objetos"][0]["objetivo"] = True
+        vista["objetos"][0]["confianza"] = 0.9
+        anotar_mapa(entorno, "botella", vista, celdas, 60.0)
+        self.assertEqual([o["etiqueta"] for o in entorno["mapa"]], ["botella"])
 
     def test_camara_en_vivo_detecta_sin_objetivo(self):
         vivo = mensaje("", "Zm90bw==")["messages"][1]["content"][1]["text"]
