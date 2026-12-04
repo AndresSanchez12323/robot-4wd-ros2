@@ -282,6 +282,8 @@ class Vision(unittest.TestCase):
         self.assertEqual(visto["caja"], [500, 250, 750, 750])
         self.assertEqual(visto["lado"], "derecha")
         self.assertEqual(sorted(o["etiqueta"] for o in visto["objetos"]), ["botella", "silla"])
+        sombra = armar([([100, 100, 180, 200], "bottle", 0.3)], 640, 480, "botella", {"bottle"})
+        self.assertFalse(sombra["visible"])
         # Sin objetivo (camara en vivo): solo detecta.
         vivo = armar([([0, 0, 200, 480], "chair", 0.8)], 640, 480)
         self.assertFalse(vivo["visible"])
@@ -313,9 +315,9 @@ class Vision(unittest.TestCase):
 class Mision(unittest.TestCase):
 
     def test_yolo_seguro_no_pide_el_modelo_grande(self):
-        seguro = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.8}]}
+        seguro = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.9}]}
         self.assertFalse(confirmar_con_vlm(seguro, True))
-        duda = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.2}]}
+        duda = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.62}]}
         self.assertTrue(confirmar_con_vlm(duda, False))
         nada = {"visible": False, "objetos": []}
         self.assertFalse(confirmar_con_vlm(nada, False))

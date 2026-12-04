@@ -20,8 +20,8 @@ VOCABULARIO = (
     ("televisor", "television"), ("basurera", "trash can"), ("inodoro", "toilet"),
 )
 MAX_OBJETOS = 15
-MIN_CONFIANZA = 0.25        # para mostrar un objeto
-MIN_OBJETIVO = 0.15         # para tomarlo como el objetivo pedido (se busca con mas ganas)
+MIN_CONFIANZA = 0.45        # por debajo no se dibuja: evita marcas en sombras y reflejos
+MIN_OBJETIVO = 0.50         # para tomarlo como el objetivo pedido
 _SIN_TILDE = str.maketrans("áéíóúüñ", "aeiouun")
 
 

@@ -2,8 +2,9 @@
 
 ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
 PWM_MANDO = 140
-# Por debajo de esto YOLO no manda el carro: el modelo grande mira la misma foto.
-UMBRAL_SEGURO = 0.45
+# Por debajo de esto YOLO no manda el carro. Una sombra o un reflejo suelen quedar
+# por aqui; el modelo grande de AWS mira la misma foto antes de moverse.
+UMBRAL_SEGURO = 0.80
 
 
 def confianza_objetivo(vision):
