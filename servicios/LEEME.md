@@ -41,10 +41,10 @@ En un salón de universidad se pueden pedir, además: cuaderno 17, lápiz 18, es
 
 En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaza al modelo de 2B, que no cabe bien en la RTX 3050. El mismo modelo atiende al LLM y al VLM. Para que cada foto tarde menos, el servidor usa un solo contexto de 4096, flash attention y como máximo 512 tokens de imagen. El VLM pide como máximo 6 cajas.
 
-YOLO-World pequeño corre en el Victus, junto a la cámara. La foto se achica a 640 px antes de salir del Victus. Si YOLO marca el objeto con 0,80 o más de seguridad, el carro usa esa caja y no espera al modelo grande. Una marca más baja, una sombra o un reflejo no alcanzan: el modelo grande de AWS mira esa misma foto antes de mover el carro. Si lleva tres fotos sin verlo, también lo mira el modelo grande. Si YOLO está apagado, todo lo mira el modelo grande.
+YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda. La foto se achica a 640 px antes de salir del Victus. Si YOLO dice que vio el objeto, el modelo grande de AWS mira esa misma foto. La meta se fija solo cuando los dos coinciden: si el modelo grande no lo confirma, esa caja no mueve el carro. Si YOLO no ve nada, el carro sigue buscando y el modelo grande entra cada tres fotos. Si YOLO está apagado, todo lo mira el modelo grande.
 
 1. **LLM.** Entiende la frase. Si el objeto no está en el catálogo, igual lo acepta como nombre libre («ve al peluche»).
-2. **YOLO y, si duda, el VLM.** Los dos devuelven cajas `bbox_2d` en escala 0-1000. La página las dibuja con su nombre; la del objetivo sale en verde con ★.
+2. **YOLO busca y el VLM confirma.** Los dos devuelven cajas `bbox_2d` en escala 0-1000. La página dibuja la caja que decidió; la del objetivo sale en verde con ★. YOLO no fija la meta: solo la confirmación del modelo grande.
 3. **VLA (fusión cámara + LiDAR).**
    - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.
    - El LiDAR da la distancia real: el eco más cercano dentro del ancho de la caja.

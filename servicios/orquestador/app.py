@@ -114,8 +114,9 @@ def _vlm(nombre, foto, pistas):
 
 
 def _mirar(nombre, pistas, consultar_vlm=True):
-    """El Victus saca la foto, la achica y la pasa por YOLO. El modelo grande mira la misma
-    foto solo si YOLO no contesto, si dudo, o si lleva varios pasos sin ver el objetivo."""
+    """El Victus saca la foto, la achica y YOLO busca. Si YOLO cree ver el objetivo, el
+    modelo grande mira esa misma foto y solo su confirmacion fija la meta. Si YOLO no
+    ve nada, el modelo grande entra solo cada varios pasos."""
     paquete = _llamar("robot", "/mirar", {"objetivo": nombre, "pistas": pistas}, timeout=8)
     foto = paquete.get("imagen")
     if not isinstance(foto, str) or not foto:

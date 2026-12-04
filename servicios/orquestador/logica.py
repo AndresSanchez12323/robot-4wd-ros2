@@ -2,34 +2,17 @@
 
 ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
 PWM_MANDO = 140
-# Por debajo de esto YOLO no manda el carro. Una sombra o un reflejo suelen quedar
-# por aqui; el modelo grande de AWS mira la misma foto antes de moverse.
-UMBRAL_SEGURO = 0.80
-
-
-def confianza_objetivo(vision):
-    """Seguridad de la caja marcada como objetivo. 0 si no hay objetivo."""
-    if not isinstance(vision, dict) or vision.get("visible") is not True:
-        return 0.0
-    objetos = vision.get("objetos")
-    if not isinstance(objetos, list):
-        return 0.0
-    for obj in objetos:
-        if not isinstance(obj, dict) or obj.get("objetivo") is not True:
-            continue
-        valor = obj.get("confianza")
-        if isinstance(valor, (int, float)) and not isinstance(valor, bool):
-            return float(valor)
-        return 0.0
-    return 0.0
 
 
 def confirmar_con_vlm(vision, consultar):
-    """True si esta foto tiene que pasar por el modelo grande antes de mover el carro."""
-    if not isinstance(vision, dict):
+    """True si esta foto tiene que pasar por el modelo grande antes de fijar la meta.
+
+    YOLO solo busca. Si dice que vio el objeto, el modelo de AWS mira la misma foto
+    y la meta se fija solo si el tambien lo confirma. Si YOLO no ve nada, AWS entra
+    solo cada varios intentos.
+    """
+    if not isinstance(vision, dict) or vision.get("visible") is True:
         return True
-    if vision.get("visible") is True:
-        return confianza_objetivo(vision) < UMBRAL_SEGURO
     return bool(consultar)
 
 

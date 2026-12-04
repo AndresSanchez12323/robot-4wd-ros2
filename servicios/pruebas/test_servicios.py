@@ -314,9 +314,11 @@ class Vision(unittest.TestCase):
 
 class Mision(unittest.TestCase):
 
-    def test_yolo_seguro_no_pide_el_modelo_grande(self):
-        seguro = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.9}]}
-        self.assertFalse(confirmar_con_vlm(seguro, True))
+    def test_un_si_de_yolo_lo_confirma_el_modelo_grande(self):
+        seguro = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.98}]}
+        self.assertTrue(confirmar_con_vlm(seguro, False))
+        casi = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.97}]}
+        self.assertTrue(confirmar_con_vlm(casi, False))
         duda = {"visible": True, "objetos": [{"objetivo": True, "confianza": 0.62}]}
         self.assertTrue(confirmar_con_vlm(duda, False))
         nada = {"visible": False, "objetos": []}
