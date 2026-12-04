@@ -1,13 +1,18 @@
 """Lugares y objetos que el robot sabe buscar, y como reconocer sus nombres."""
 
 import json
+import re
+import threading
 from pathlib import Path
 
 ARCHIVO = Path(__file__).resolve().parent / "catalogo.json"
+MAX_LUGARES = 80
+_SIN_TILDE = str.maketrans("áéíóúüñ", "aeiouun")
+_candado = threading.Lock()
 
 
 def valido(catalogo):
-    if not isinstance(catalogo, list) or not 1 <= len(catalogo) <= 30:
+    if not isinstance(catalogo, list) or not 1 <= len(catalogo) <= MAX_LUGARES:
         return False
     vistos = set()
     for lugar in catalogo:
@@ -59,6 +64,64 @@ def pistas_de(destino, catalogo):
     if not isinstance(pistas, list):
         return []
     return [pista.strip() for pista in pistas if isinstance(pista, str) and pista.strip()][:8]
+
+
+def _palabra(texto):
+    """Nombre corto para guardar: letras y espacios, sin tildes. Vacio si no sirve."""
+    if not isinstance(texto, str):
+        return ""
+    limpio = " ".join(texto.strip().lower().translate(_SIN_TILDE).split())
+    if len(limpio) < 2 or not re.fullmatch(r"[a-z][a-z ]{0,29}", limpio):
+        return ""
+    return limpio
+
+
+def guardar(ruta, catalogo):
+    if not valido(catalogo):
+        raise ValueError("catalogo invalido")
+    destino = Path(ruta)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporal = destino.with_suffix(destino.suffix + ".tmp")
+    temporal.write_text(json.dumps(catalogo, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporal.replace(destino)
+
+
+def abrir(semilla=ARCHIVO, datos=None):
+    """El archivo vivo guarda las palabras nuevas. Si no existe, copia la lista de fabrica."""
+    ruta = Path(datos) if datos else semilla.parent / "datos" / "catalogo.json"
+    if ruta.exists():
+        try:
+            return cargar(ruta), ruta
+        except (OSError, ValueError, json.JSONDecodeError):
+            pass
+    catalogo = cargar(semilla)
+    try:
+        guardar(ruta, catalogo)
+    except OSError:
+        pass
+    return catalogo, ruta
+
+
+def anotar_palabra(nombre, catalogo, ruta):
+    """Agrega un nombre que no estaba. False si ya estaba, si no es un nombre o si la lista esta llena."""
+    palabra = _palabra(nombre)
+    if not palabra:
+        return False
+    with _candado:
+        if any(isinstance(lugar, dict) and _palabra(lugar.get("nombre")) == palabra for lugar in catalogo):
+            return False
+        if len(catalogo) >= MAX_LUGARES:
+            return False
+        ident = max(lugar["id"] for lugar in catalogo) + 1
+        if ident > 99:
+            return False
+        catalogo.append({"id": ident, "nombre": palabra, "pistas": []})
+        try:
+            guardar(ruta, catalogo)
+        except OSError:
+            catalogo.pop()
+            return False
+    return True
 
 
 def nombre_visto(destino, objeto, catalogo):

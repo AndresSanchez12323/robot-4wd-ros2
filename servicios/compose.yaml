@@ -76,6 +76,8 @@ services:
     build:
       context: .
       dockerfile: catalogo/Dockerfile
+    volumes:
+      - catalogo_datos:/app/catalogo/datos
 
   bitacora:
     <<: *python
@@ -190,3 +192,6 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
+
+volumes:
+  catalogo_datos:

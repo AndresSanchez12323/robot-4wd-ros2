@@ -1,6 +1,7 @@
 """Pruebas de los servicios. No hablan con el carro ni arrancan motores."""
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import time
 
 from bitacora.logica import Registro, anotar
-from catalogo.logica import cargar, nombre_visto, pistas_de, valido
+from catalogo.logica import anotar_palabra, cargar, nombre_visto, pistas_de, valido
 from comun.servicio import token_valido
 from llm.logica import catalogo_valido, normalizar
 from monitor.logica import revisar
@@ -71,6 +72,18 @@ class Lenguaje(unittest.TestCase):
         self.assertEqual(nombres[23], "computador")
         self.assertEqual(nombres[27], "regla")
         self.assertEqual(nombres[28], "reloj")
+        lista = [dict(item) for item in catalogo]
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / "catalogo.json"
+            self.assertTrue(anotar_palabra("Persona", lista, ruta))
+            self.assertEqual(lista[-1]["nombre"], "persona")
+            self.assertFalse(anotar_palabra("persona", lista, ruta))
+            self.assertEqual(cargar(ruta)[-1]["nombre"], "persona")
+            self.assertFalse(anotar_palabra("rm -rf", lista, ruta))
+        llena = [{"id": n, "nombre": "cosa%d" % n, "pistas": []} for n in range(1, 81)]
+        self.assertTrue(valido(llena))
+        self.assertFalse(anotar_palabra("extra", llena, Path("/tmp/no-se-escribe.json")))
+        self.assertEqual(len(llena), 80)
 
 
 def _lidar(celdas=None, radio=150):

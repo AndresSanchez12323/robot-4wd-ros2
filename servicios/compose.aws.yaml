@@ -85,6 +85,8 @@ services:
       dockerfile: catalogo/Dockerfile
     environment:
       TOKEN: ${TOKEN:?}
+    volumes:
+      - catalogo_datos:/app/catalogo/datos
   bitacora:
     <<: *python
     build:
@@ -184,3 +186,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  catalogo_datos:

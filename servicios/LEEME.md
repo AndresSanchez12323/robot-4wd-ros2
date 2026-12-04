@@ -43,7 +43,9 @@ En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaz
 
 YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda. La foto se achica a 640 px antes de salir del Victus. Si YOLO dice que vio el objeto, el modelo grande de AWS mira esa misma foto. La meta se fija solo cuando los dos coinciden: si el modelo grande no lo confirma, esa caja no mueve el carro. Si YOLO no ve nada, el carro sigue buscando y el modelo grande entra cada tres fotos. Si YOLO está apagado, todo lo mira el modelo grande.
 
-1. **LLM.** Entiende la frase. Si el objeto no está en el catálogo, igual lo acepta como nombre libre («ve al peluche»).
+Una frase puede pedir algo que no está en la lista, por ejemplo «ve a la persona». El carro lo busca igual. Si la palabra es nueva, queda guardada en el catálogo y aparece en la página la próxima vez.
+
+1. **LLM.** Entiende la frase. Si el objeto no está en el catálogo, igual lo acepta como nombre libre («ve a la persona») y el catálogo guarda esa palabra.
 2. **YOLO busca y el VLM confirma.** Los dos devuelven cajas `bbox_2d` en escala 0-1000. La página dibuja la caja que decidió; la del objetivo sale en verde con ★. YOLO no fija la meta: solo la confirmación del modelo grande.
 3. **VLA (fusión cámara + LiDAR).**
    - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.

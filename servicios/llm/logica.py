@@ -9,7 +9,7 @@ LIMITE_LUGARES = 8
 
 
 def catalogo_valido(catalogo):
-    if not isinstance(catalogo, list) or not 1 <= len(catalogo) <= 30:
+    if not isinstance(catalogo, list) or not 1 <= len(catalogo) <= 80:
         return False
     vistos = set()
     for lugar in catalogo:
@@ -89,8 +89,9 @@ def mensaje(texto, catalogo):
                 "El objetivo es la cosa a la que hay que ir, no donde esta apoyada: "
                 "en 'el control remoto que esta en el sofa' el objetivo es \"control remoto\", "
                 "no el sofa ni la silla. Usa un id solo si ese lugar u objeto es justo el pedido. "
-                "Si pide un objeto fisico que no esta en el catalogo, escribe su nombre corto "
-                "en espanol y en singular como texto, por ejemplo \"taza\". "
+                "Si pide un objeto fisico que no esta en el catalogo, igual aceptalo y escribe "
+                "su nombre corto en espanol y en singular como texto. 've a la persona' es "
+                "\"persona\" aunque persona no este en la lista. Por ejemplo \"taza\". "
                 "Acepta cualquier idioma. Responde solo JSON {\"objetivos\":[5,\"taza\"]}. "
                 "Si la frase no pide ir a nada, responde {\"objetivos\":[]}."
             )},

@@ -375,6 +375,13 @@ def _recorrer(texto, fin):
         _publicar(estado="rechazada", detalle="El LLM no devolvio lugares. El carro sigue quieto.")
         return
     _publicar(lugares=lugares, nombres=nombres, estado="en_marcha")
+    if len(lugares) == len(nombres):
+        for ident, nombre in zip(lugares, nombres):
+            if ident == 0 and isinstance(nombre, str):
+                try:
+                    _llamar("catalogo", "/anotar", {"destino": nombre})
+                except Caido:
+                    pass
 
     estado, _lidar = _estado()
     entorno = None   # mapa de lo visto: sirve para los siguientes objetivos de la misma mision
