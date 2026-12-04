@@ -404,9 +404,9 @@ bool iniciarCamara() {
   if (resultado == ESP_OK) {
     sensor_t *sensor = esp_camera_sensor_get();
     if (sensor) {
-      // El salon tiene ventanas al fondo. Sin este sesgo la camara expone el cielo
-      // y el objeto del frente sale oscuro. El tamano sigue en SVGA: luego se achica a 640.
-      sensor->set_brightness(sensor, 2);
+      // brightness 2 sube el negro y deja un velo gris. La exposicion sigue en automatico
+      // (ae_level) para el contraluz de las ventanas. El tamano sigue en SVGA.
+      sensor->set_brightness(sensor, 0);
       sensor->set_ae_level(sensor, 2);
       sensor->set_gainceiling(sensor, GAINCEILING_8X);
       sensor->set_whitebal(sensor, 1);

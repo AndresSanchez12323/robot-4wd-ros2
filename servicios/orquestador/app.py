@@ -20,7 +20,8 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from comun.servicio import Base, al_apagar, leer_json, pedir, responder, servir, token_valido
-from orquestador.logica import (ACCIONES, Vigia, confirmar_con_vlm, llegada, seguir_busqueda,
+from orquestador.logica import (ACCIONES, Vigia, confirmaciones, confirmar_con_vlm, esperar_otra_foto,
+                                llegada, seguir_busqueda,
                                  velocidades_mando)
 
 TOKEN = os.environ.get("TOKEN", "")
@@ -89,8 +90,8 @@ def _percepcion(objetivo, foto, vision, lidar, decision=None):
         "objetos": vision.get("objetos") or [], "caja": vision.get("caja"),
         "celdas": lidar.get("celdas") or [], "radio": lidar.get("radio"),
         "rumbo": decision.get("rumbo"), "distancia": decision.get("distancia") or 0,
-        "fuente": decision.get("fuente") or "", "accion": decision.get("accion") or "",
-        "motivo": decision.get("motivo") or "",
+        "fuente": decision.get("fuente") or "", "modelo": vision.get("fuente_vision") or "",
+        "accion": decision.get("accion") or "", "motivo": decision.get("motivo") or "",
     }, timeout=4)
 
 
@@ -396,6 +397,8 @@ def _recorrer(texto, fin):
         confirmado = False
         memoria = {"entorno": entorno} if entorno else None
         seguidas = 0
+        caja_previa = None
+        meta_fija = False
         for _paso in range(PASOS):
             if detener.is_set():
                 break
@@ -421,9 +424,12 @@ def _recorrer(texto, fin):
                 return
             if detener.is_set():
                 break
-            # Cada foto pasa por el modelo fuerte. La meta exige dos si seguidos.
+            # Cada foto pasa por el modelo fuerte. Una deteccion nueva no fija la meta
+            # hasta repetirse, con la caja en un rumbo parecido. La memoria si se ejecuta.
             foto, vision, lidar = _mirar(nombre, pistas, consultar_vlm=True)
-            seguidas = seguidas + 1 if vision.get("visible") else 0
+            seguidas, caja_previa = confirmaciones(
+                caja_previa, seguidas, bool(vision.get("visible")), vision.get("caja"))
+            memoria_antes = memoria
             decision = _llamar("vla", "/decidir", {"destino": nombre, "vision": vision, "lidar": lidar,
                                                    "memoria": memoria}, timeout=4)
             if decision.get("accion") not in ACCIONES:
@@ -432,9 +438,17 @@ def _recorrer(texto, fin):
             if isinstance(memoria, dict) and isinstance(memoria.get("entorno"), dict):
                 entorno = memoria["entorno"]
             _percepcion(nombre, foto, vision, lidar, decision)
-            if seguidas < 2 and decision["accion"] in ("avanzar", "parar"):
+            if esperar_otra_foto(decision["accion"], decision.get("fuente"), seguidas, meta_fija):
+                if isinstance(memoria, dict) and isinstance(memoria_antes, dict):
+                    entorno_nuevo = memoria.get("entorno")
+                    entorno_viejo = memoria_antes.get("entorno")
+                    if isinstance(entorno_nuevo, dict) and isinstance(entorno_viejo, dict):
+                        entorno_nuevo["pose"] = entorno_viejo.get("pose")
+                        entorno = entorno_nuevo
                 _publicar(accion="parar", detalle="Otra foto antes de fijar " + nombre)
                 continue
+            if seguidas >= 2 and str(decision.get("fuente") or "").startswith("camara"):
+                meta_fija = True
             visto = decision["accion"] == "avanzar"
             accion, sentido, pasos_sin_ver = seguir_busqueda(
                 decision["accion"], sentido, bool(lidar.get("frente_libre")), pasos_sin_ver)

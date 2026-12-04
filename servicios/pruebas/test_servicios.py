@@ -14,7 +14,8 @@ from catalogo.logica import anotar_palabra, cargar, nombre_visto, pistas_de, val
 from comun.servicio import token_valido
 from llm.logica import catalogo_valido, normalizar
 from monitor.logica import revisar
-from orquestador.logica import Vigia, confirmar_con_vlm, llegada, seguir_busqueda
+from orquestador.logica import (Vigia, confirmaciones, confirmar_con_vlm, esperar_otra_foto,
+                                llegada, seguir_busqueda)
 from robot.logica import Permiso, achicar_jpeg, en_marcha, resumen_lidar, robot_util
 from vla.logica import decidir, objetos_lidar
 from vlm.logica import extraer, gpu_exigida_lista, jpeg_valido, mensaje, ver
@@ -282,6 +283,7 @@ class Vision(unittest.TestCase):
         self.assertTrue(visto["visible"])
         self.assertEqual(visto["objeto"], "gaseosa")
         self.assertEqual(visto["caja"], [700, 400, 800, 700])
+        self.assertNotIn("confianza", visto["objetos"][0])
         self.assertEqual(visto["lado"], "derecha")
         self.assertEqual(len(visto["objetos"]), 2)
         nada = extraer('[{"etiqueta":"mesa","bbox_2d":[100,100,900,900],"es_objetivo":"no"}]')
@@ -292,6 +294,8 @@ class Vision(unittest.TestCase):
             extraer("no hay json")
         self.assertEqual(extraer('{"objetos":[{"etiqueta":"x","bbox_2d":[1200,-5,900,40],"es_objetivo":true}]}')["caja"],
                          [900, 0, 1000, 40])
+        con_nota = extraer('[{"etiqueta":"botella","bbox_2d":[400,200,500,700],"es_objetivo":true,"confianza":0.81}]')
+        self.assertEqual(con_nota["objetos"][0]["confianza"], 0.81)
 
     def test_camara_en_vivo_detecta_sin_objetivo(self):
         vivo = mensaje("", "Zm90bw==")["messages"][1]["content"][1]["text"]
@@ -442,6 +446,32 @@ class Seguridad(unittest.TestCase):
         otro = Vigia()
         otro.anotar(None)
         self.assertEqual(otro.anotar(None), ["monitor"])
+
+    def test_la_segunda_foto_tiene_que_mirar_al_mismo_sitio(self):
+        centro = [450, 400, 550, 700]
+        seguidas, previa = confirmaciones(None, 0, True, centro)
+        self.assertEqual(seguidas, 1)
+        seguidas, previa = confirmaciones(previa, seguidas, True, [520, 400, 680, 700])
+        self.assertEqual(seguidas, 2)
+        # La caja del borde de arriba no es la del centro: no suma la confirmacion.
+        seguidas, _previa = confirmaciones(centro, 1, True, [277, 0, 412, 62])
+        self.assertEqual(seguidas, 1)
+        self.assertEqual(confirmaciones(centro, 1, False, None)[0], 0)
+        self.assertTrue(esperar_otra_foto("avanzar", "camara+lidar", 1, False))
+        self.assertFalse(esperar_otra_foto("avanzar", "lidar+memoria", 0, False))
+        self.assertTrue(esperar_otra_foto("parar", "lidar+memoria", 0, False))
+        self.assertFalse(esperar_otra_foto("parar", "lidar+memoria", 0, True))
+        self.assertFalse(esperar_otra_foto("retroceder", "esquive", 0, False))
+
+    def test_la_percepcion_guarda_el_modelo_y_la_confianza(self):
+        registro = Registro()
+        registro.percibir({"objetivo": "botella", "modelo": "vlm", "fuente": "camara+lidar",
+                           "objetos": [{"etiqueta": "botella", "caja": [10, 20, 30, 40],
+                                        "objetivo": True, "confianza": 0.42, "basura": 1}]})
+        vista = registro.percepcion(False)
+        self.assertEqual(vista["modelo"], "vlm")
+        self.assertEqual(vista["objetos"][0]["confianza"], 0.42)
+        self.assertNotIn("basura", vista["objetos"][0])
 
     def test_la_bitacora_separa_estado_y_rechaza_campos_ajenos(self):
         registro = Registro()

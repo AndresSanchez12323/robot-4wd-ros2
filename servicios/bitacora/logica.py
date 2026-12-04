@@ -24,7 +24,7 @@ def anotar(bitacora, actual, limite=60):
 
 
 CAMPOS_PERCEPCION = ("objetivo", "imagen", "objetos", "caja", "celdas", "radio", "rumbo", "distancia",
-                     "fuente", "accion", "motivo")
+                     "fuente", "modelo", "accion", "motivo")
 
 
 def limpiar_percepcion(datos):
@@ -35,12 +35,23 @@ def limpiar_percepcion(datos):
     if imagen is not None and (not isinstance(imagen, str) or len(imagen) > 1_800_000):
         raise ValueError("imagen")
     objetos = salida["objetos"] if isinstance(salida["objetos"], list) else []
-    salida["objetos"] = [obj for obj in objetos[:16] if isinstance(obj, dict)]
+    salida["objetos"] = [obj for obj in (_objeto(item) for item in objetos[:16]) if obj]
     celdas = salida["celdas"] if isinstance(salida["celdas"], list) else []
     salida["celdas"] = celdas[:72]
     for campo in ("objetivo", "fuente", "accion", "motivo"):
         salida[campo] = str(salida[campo] or "")[:200]
+    salida["modelo"] = str(salida.get("modelo") or "")[:40]
     return salida
+
+
+def _objeto(obj):
+    if not isinstance(obj, dict):
+        return None
+    limpio = {"etiqueta": obj.get("etiqueta"), "caja": obj.get("caja"), "objetivo": obj.get("objetivo") is True}
+    confianza = obj.get("confianza")
+    if isinstance(confianza, (int, float)) and 0 <= float(confianza) <= 1:
+        limpio["confianza"] = round(float(confianza), 2)
+    return limpio
 
 
 class Registro:

@@ -2,6 +2,44 @@
 
 ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "retroceder", "parar")
 PWM_MANDO = 140
+TOLERANCIA_CAJA = 8.0
+
+
+def rumbo_caja(caja, campo=60.0):
+    """Rumbo en grados del centro horizontal de la caja. None si la caja no sirve."""
+    if not isinstance(caja, list) or len(caja) != 4:
+        return None
+    try:
+        centro = (float(caja[0]) + float(caja[2])) / 2000.0
+    except (TypeError, ValueError):
+        return None
+    return (0.5 - centro) * float(campo)
+
+
+def confirmaciones(previa, seguidas, visible, caja, campo=60.0):
+    """(seguidas, caja). Dos seguidas solo si esta caja mira casi al mismo rumbo que la anterior."""
+    if not visible:
+        return 0, None
+    ahora = rumbo_caja(caja, campo)
+    antes = rumbo_caja(previa, campo)
+    if ahora is None:
+        return 0, None
+    if antes is None:
+        return 1, caja
+    salto = abs((ahora - antes + 180.0) % 360.0 - 180.0)
+    return (seguidas + 1, caja) if salto <= TOLERANCIA_CAJA else (1, caja)
+
+
+def esperar_otra_foto(accion, fuente, seguidas, meta_fija):
+    """La doble foto frena una deteccion nueva que va a avanzar o a dar por llegada.
+    El avance que sale de la memoria se ejecuta: si no, el carro se queda quieto al perder la camara.
+    Dar por llegada con la memoria exige que la meta ya se haya fijado con dos fotos parecidas."""
+    fuente = str(fuente or "")
+    if accion == "avanzar" and fuente.startswith("camara") and seguidas < 2:
+        return True
+    if accion == "parar" and seguidas < 2 and not (meta_fija and not fuente.startswith("camara")):
+        return True
+    return False
 
 
 def confirmar_con_vlm(vision, consultar):

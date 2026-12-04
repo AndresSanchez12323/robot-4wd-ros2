@@ -525,7 +525,7 @@ async function mision(){
 }
 
 /* ---------- percepción (cámara + cajas) ---------- */
-const CAMPOS = 'numero objetivo objetos{ etiqueta x1 y1 x2 y2 objetivo } rumbo distancia fuente accion motivo radio celdas{ angulo distancia }';
+const CAMPOS = 'numero objetivo objetos{ etiqueta x1 y1 x2 y2 objetivo confianza } rumbo distancia fuente modelo accion motivo radio celdas{ angulo distancia }';
 async function percepcion(){
   try{
     const {percepcion:p} = await gql(`query{ percepcion{ ${CAMPOS} } }`);
@@ -539,7 +539,7 @@ function mostrarVista(p){
   vista = p;
   $('mRumbo').textContent = p.rumbo == null ? '—' : (Math.abs(p.rumbo).toFixed(0) + '° ' + (p.rumbo > 0 ? 'izq.' : p.rumbo < 0 ? 'der.' : 'al frente'));
   $('mDistancia').textContent = p.distancia ? (p.distancia/10).toFixed(0) + ' cm' : '—';
-  $('mFuente').textContent = p.fuente || '—';
+  $('mFuente').textContent = (p.modelo ? p.modelo + ' · ' : '') + (p.fuente || '—');
   if (!p.imagen){ dibujarCamara(); return; }
   const img = new Image();
   img.onload = () => { foto = img; dibujarCamara(); };
@@ -592,7 +592,7 @@ function dibujarCamara(){
       g.fillStyle = color; g.beginPath(); g.moveTo(ax + d*s*0.6, ay); g.lineTo(ax - d*s*0.4, ay - s*0.6); g.lineTo(ax - d*s*0.4, ay + s*0.6); g.closePath(); g.fill();
     }
     const mm = distanciaCaja(o);
-    const texto = (o.objetivo ? '★ ' : '') + o.etiqueta + (mm ? ' · ' + enMetros(mm) : ''), tw = g.measureText(texto).width + 20;
+    const texto = (o.objetivo ? '★ ' : '') + o.etiqueta + (o.confianza == null ? '' : ' ' + Math.round(o.confianza * 100) + '%') + (mm ? ' · ' + enMetros(mm) : ''), tw = g.measureText(texto).width + 20;
     let ly = y - th - 4 >= 0 ? y - th - 4 : y + 4, lx = Math.min(Math.max(0, x), cv.width - tw);
     for (let n = 0; n < 12 && !libre(lx, ly, tw); n++) ly += th + 4;
     ocupadas.push({x:lx, y:ly, w:tw});

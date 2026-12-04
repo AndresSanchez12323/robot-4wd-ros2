@@ -54,6 +54,16 @@ def lado_de(caja):
     return "frente"
 
 
+def _confianza(valor):
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return None
+    if numero != numero or not 0.0 <= numero <= 1.0:
+        return None
+    return round(numero, 2)
+
+
 def _area(caja):
     return (caja[2] - caja[0]) * (caja[3] - caja[1])
 
@@ -86,7 +96,11 @@ def extraer(texto):
             continue
         if etiqueta.strip().lower() in FONDO:
             continue
-        objetos.append({"etiqueta": etiqueta.strip()[:40], "caja": caja, "objetivo": _si(item.get("es_objetivo"))})
+        objeto = {"etiqueta": etiqueta.strip()[:40], "caja": caja, "objetivo": _si(item.get("es_objetivo"))}
+        confianza = _confianza(item.get("confianza"))
+        if confianza is not None:
+            objeto["confianza"] = confianza
+        objetos.append(objeto)
         if len(objetos) >= MAX_OBJETOS:
             break
     pedidos = [obj for obj in objetos if obj["objetivo"]]
@@ -127,7 +141,9 @@ def mensaje(objeto, imagen, pistas=None):
                     "Como maximo 6 objetos: el pedido si se ve y los mas grandes. " if objeto else
                     "Como maximo %d objetos, los mas claros, sin pared, suelo ni techo. " % MAX_EN_VIVO
                 ) +
-                "Responde solo JSON: {\"objetos\":[{\"etiqueta\":\"...\",\"bbox_2d\":[x1,y1,x2,y2],\"es_objetivo\":false}]}"
+                "En cada objeto pon confianza, un numero de 0 a 1 de que esa caja sea esa etiqueta. "
+                "Responde solo JSON: {\"objetos\":[{\"etiqueta\":\"...\",\"bbox_2d\":[x1,y1,x2,y2],"
+                "\"es_objetivo\":false,\"confianza\":0.0}]}"
             )},
             {"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + imagen}},

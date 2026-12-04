@@ -41,6 +41,7 @@ const typeDefs = `#graphql
     x2: Int!
     y2: Int!
     objetivo: Boolean!
+    confianza: Float
   }
 
   type Celda {
@@ -57,6 +58,7 @@ const typeDefs = `#graphql
     rumbo: Float
     distancia: Int!
     fuente: String!
+    modelo: String!
     accion: String!
     motivo: String!
     radio: Int!
@@ -191,6 +193,7 @@ function comoPercepcion(datos) {
       x1: Math.round(numero(o.caja[0], 0)), y1: Math.round(numero(o.caja[1], 0)),
       x2: Math.round(numero(o.caja[2], 0)), y2: Math.round(numero(o.caja[3], 0)),
       objetivo: o.objetivo === true,
+      confianza: typeof o.confianza === "number" ? o.confianza : null,
     }));
   return {
     numero: Math.round(numero(d.numero, 0)),
@@ -200,6 +203,7 @@ function comoPercepcion(datos) {
     rumbo: typeof d.rumbo === "number" ? d.rumbo : null,
     distancia: Math.round(numero(d.distancia, 0)),
     fuente: String(d.fuente || ""),
+    modelo: String(d.modelo || ""),
     accion: String(d.accion || ""),
     motivo: String(d.motivo || ""),
     radio: Math.round(numero(d.radio, 150)),
