@@ -115,6 +115,8 @@ class Accion(unittest.TestCase):
         self.assertAlmostEqual(izquierda["rumbo"], 24.0)
         self.assertTrue(0.15 <= izquierda["segundos"] <= 0.6)
         self.assertEqual(decidir("gaseosa", _vista([850, 400, 950, 600]), _lidar())["accion"], "girar_derecha")
+        # Un desvio menor al pulso minimo no gira: ese giro se pasaria del objetivo.
+        self.assertEqual(decidir("gaseosa", _vista([250, 400, 420, 700]), _lidar({5: 900}))["accion"], "avanzar")
         # Sin objetivo y sin memoria: no avanza a ciegas, gira para revisar otra parte.
         busca = decidir("bolsa", _vista(None), _lidar())
         self.assertEqual(busca["accion"], "girar_izquierda")
@@ -129,10 +131,12 @@ class Accion(unittest.TestCase):
         self.assertEqual(sigue["fuente"], "lidar+memoria")
         llego = decidir("gaseosa", _vista(None), _lidar({5: 180}), sigue["memoria"])
         self.assertEqual(llego["accion"], "parar")
-        # Si el LiDAR ya no siente nada en ese rumbo, no inventa: busca por el lado donde lo vio.
-        self.assertEqual(decidir("gaseosa", _vista(None), _lidar(), memoria)["fuente"], "barrido")
+        # Lo acaba de ver al frente y el LiDAR no lo distingue: no gira a otro lado.
+        sigue_frente = decidir("gaseosa", _vista(None), _lidar(), memoria)
+        self.assertEqual(sigue_frente["accion"], "avanzar")
+        self.assertEqual(sigue_frente["fuente"], "memoria")
         # La memoria caduca: se busca de nuevo (lo que esta al frente ya lo miro la camara).
-        caduca = decidir("gaseosa", _vista(None), _lidar({5: 600}), {"rumbo": 2.0, "distancia": 700, "pasos": 3})
+        caduca = decidir("gaseosa", _vista(None), _lidar({5: 600}), {"rumbo": 2.0, "distancia": 700, "pasos": 5})
         self.assertEqual(caduca["fuente"], "barrido")
         # Memoria con rumbo lateral: vuelve a girar hacia alli.
         self.assertEqual(decidir("gaseosa", _vista(None), _lidar(),
@@ -159,12 +163,15 @@ class Accion(unittest.TestCase):
         # Lo ya revisado no se vuelve a mirar: tras girar, el frente anterior queda anotado.
         revisados = primero["memoria"]["busqueda"]["revisados"]
         self.assertTrue(all(r > 0 for r in revisados))
-        # Sin objetos pendientes barre en un solo sentido; tras una vuelta completa avanza a otra zona.
+        # Sin objetos pendientes barre en un solo sentido, con pasos cortos, hasta completar la vuelta.
         memoria, acciones = None, []
-        for _ in range(8):
+        for _ in range(40):
             decision = decidir("bolsa", _vista(None), _lidar(), memoria)
             acciones.append(decision["accion"])
             memoria = decision["memoria"]
+            if decision["fuente"] == "exploracion":
+                break
+        self.assertGreater(len(acciones), 12)
         self.assertEqual(set(acciones[:-1]), {"girar_izquierda"})
         self.assertEqual(acciones[-1], "explorar")
 
@@ -201,10 +208,12 @@ class Accion(unittest.TestCase):
         recuerdo = decidir("silla", _vista(None), _lidar(), {"entorno": vista["memoria"]["entorno"]})
         self.assertEqual(recuerdo["fuente"], "mapa")
         self.assertIn("Recuerdo silla", recuerdo["motivo"])
-        # La pose sigue el giro ordenado.
-        self.assertNotEqual(recuerdo["memoria"]["entorno"]["pose"]["th"], vista["memoria"]["entorno"]["pose"]["th"])
+        # La pose sigue la orden: gira si queda al lado, o avanza si el paso anterior ya lo dejo al frente.
+        pose = recuerdo["memoria"]["entorno"]["pose"]
+        anterior = vista["memoria"]["entorno"]["pose"]
+        self.assertTrue(pose["th"] != anterior["th"] or pose["x"] != anterior["x"] or pose["y"] != anterior["y"])
         # Si llega alineado y cerca y no la ve, la olvida.
-        entorno = {"pose": {"x": 0, "y": 0, "th": 0}, "mapa": [{"etiqueta": "silla", "x": 600, "y": 0, "paso": 1}]}
+        entorno = {"pose": {"x": 0, "y": 0, "th": 0}, "mapa": [{"etiqueta": "silla", "x": 350, "y": 0, "paso": 1}]}
         olvida = decidir("silla", _vista(None), _lidar(), {"entorno": entorno})
         self.assertEqual(olvida["memoria"]["entorno"]["mapa"], [])
         self.assertNotEqual(olvida["fuente"], "mapa")

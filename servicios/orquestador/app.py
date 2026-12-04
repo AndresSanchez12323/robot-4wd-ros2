@@ -28,8 +28,8 @@ URLS = {nombre: os.environ.get(nombre.upper() + "_URL", "").rstrip("/")
         for nombre in ("llm", "vlm", "vla", "robot", "catalogo", "bitacora", "monitor")}
 # Detector rapido (YOLO-World). Opcional: sin el, todo se mira con el VLM, como antes.
 DETECTOR_URL = os.environ.get("DETECTOR_URL", "").rstrip("/")
-# Si el detector no ve el objetivo en tantos pasos seguidos, el VLM (lento, mas listo) mira una vez.
-VLM_CADA = 3
+# Si el detector no ve el objetivo, el VLM mira una de cada dos fotos para no saltarse el objeto.
+VLM_CADA = 2
 PUERTO = int(os.environ.get("PUERTO", "8080"))
 PASOS = int(os.environ.get("PASOS_POR_LUGAR", "40"))
 GIRO_SEGUNDOS = 0.35
@@ -398,6 +398,7 @@ def _recorrer(texto, fin):
         confirmado = False
         memoria = {"entorno": entorno} if entorno else None
         sin_ver = 0
+        seguir_visto = False
         for _paso in range(PASOS):
             if detener.is_set():
                 break
@@ -423,8 +424,11 @@ def _recorrer(texto, fin):
                 return
             if detener.is_set():
                 break
-            foto, vision, lidar = _mirar(nombre, pistas, consultar_vlm=sin_ver % VLM_CADA == VLM_CADA - 1)
-            sin_ver = 0 if vision.get("visible") else sin_ver + 1
+            # Recien confirmado: la siguiente foto la mira el modelo fuerte antes de soltarlo.
+            foto, vision, lidar = _mirar(
+                nombre, pistas, consultar_vlm=seguir_visto or sin_ver % VLM_CADA == VLM_CADA - 1)
+            seguir_visto = bool(vision.get("visible"))
+            sin_ver = 0 if seguir_visto else sin_ver + 1
             decision = _llamar("vla", "/decidir", {"destino": nombre, "vision": vision, "lidar": lidar,
                                                    "memoria": memoria}, timeout=4)
             if decision.get("accion") not in ACCIONES:
@@ -446,7 +450,9 @@ def _recorrer(texto, fin):
             confirmado = bool(visto and accion == "avanzar")
             if accion.startswith("girar_"):
                 segundos = decision.get("segundos")
-                detener.wait(min(0.8, max(0.15, segundos)) if isinstance(segundos, (int, float)) else GIRO_SEGUNDOS)
+                # Hacia el objetivo el tiempo es el del angulo: un minimo de 0,15 s se pasa de largo.
+                piso = 0.08 if str(decision.get("fuente", "")).startswith(("camara", "memoria", "mapa", "lidar+")) else 0.15
+                detener.wait(min(0.8, max(piso, segundos)) if isinstance(segundos, (int, float)) else GIRO_SEGUNDOS)
             elif accion == "avanzar" and isinstance(decision.get("segundos"), (int, float)):
                 detener.wait(min(ACERCAR_SEGUNDOS, max(0.2, decision["segundos"])))
             elif visto:

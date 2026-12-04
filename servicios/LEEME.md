@@ -41,7 +41,7 @@ En un salón de universidad se pueden pedir, además: cuaderno 17, lápiz 18, es
 
 En AWS corre **Qwen3-VL-30B-A3B-Instruct** (Q4_K_M, en la L4 de 24 GB). Reemplaza al modelo de 2B, que no cabe bien en la RTX 3050. El mismo modelo atiende al LLM y al VLM. Para que cada foto tarde menos, el servidor usa un solo contexto de 4096, flash attention y como máximo 512 tokens de imagen. El VLM pide como máximo 6 cajas.
 
-YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda. La foto se achica a 640 px antes de salir del Victus. Si YOLO dice que vio el objeto, el modelo grande de AWS mira esa misma foto. La meta se fija solo cuando los dos coinciden: si el modelo grande no lo confirma, esa caja no mueve el carro. Si YOLO no ve nada, el carro sigue buscando y el modelo grande entra cada tres fotos. Si YOLO está apagado, todo lo mira el modelo grande.
+YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda. La foto se achica a 640 px antes de salir del Victus. Si YOLO dice que vio el objeto, el modelo grande de AWS mira esa misma foto. La meta se fija solo cuando los dos coinciden: si el modelo grande no lo confirma, esa caja no mueve el carro. Si YOLO no ve nada, el carro gira poco, para que la foto siguiente siga viendo lo mismo, y el modelo grande entra cada dos fotos. Cuando el objetivo ya quedó confirmado, el carro no retoma el barrido: sigue hacia donde lo vio. Si YOLO está apagado, todo lo mira el modelo grande.
 
 Una frase puede pedir algo que no está en la lista, por ejemplo «ve a la persona». El carro lo busca igual. Si la palabra es nueva, queda guardada en el catálogo y aparece en la página la próxima vez.
 
@@ -51,7 +51,7 @@ Una frase puede pedir algo que no está en la lista, por ejemplo «ve a la perso
    - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.
    - El LiDAR da la distancia real: el eco más cercano dentro del ancho de la caja.
    - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 190 mm (radio 150 + 40), unos 4 cm del carro. El esquive de obstáculos sigue frenando antes, a radio + 80.
-   - Si la cámara pierde el objeto porque está muy cerca o salió del cuadro, sigue el último rumbo con el LiDAR hasta 3 pasos, mientras siga habiendo algo a la distancia esperada.
+   - Si la cámara pierde el objeto, no gira a otro lado: sigue el último rumbo unos pasos. Un giro menor de 17° no se hace, porque ese pulso se pasa del objetivo.
    - Un objeto bajo que el LiDAR no alcanza cuenta como llegada cuando su caja es grande y toca el borde de abajo de la foto.
 
 **Calibrar el campo de visión.** En `.env`, `CAMARA_CAMPO_GRADOS` vale 60 por defecto. Para comprobarlo, se pone un objeto en el borde izquierdo de la foto (botón «Detectar sin moverse»). En el radar, la línea del objetivo tiene que caer sobre el eco del LiDAR. Si cae más adentro, el valor es mayor que 60; si cae más afuera, es menor.

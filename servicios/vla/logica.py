@@ -23,14 +23,16 @@ import math
 ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
 ECO_PROPIO = 80
 TOLERANCIA_GRADOS = 12.0
+# El giro mas corto dura 0,15 s (~17 grados). Por debajo de eso el carro se pasa del objetivo.
+GIRO_MIN_GRADOS = 17.0
 MARGEN_LLEGADA = 40       # mm por encima del radio: para junto al objeto, sin tocarlo
 GRADOS_POR_SEGUNDO = 110.0
-PASOS_MEMORIA = 3
+PASOS_MEMORIA = 5
 BORDE = 25                # una caja a menos de 25/1000 del lado esta cortada
 ALCANCE_OBJETOS = 2500    # mm: mas lejos el LiDAR mide paredes, no objetos
 OBJETO_MAX_GRADOS = 70    # un grupo mas ancho es una pared
 SALTO_MIN = 200           # mm de diferencia que separan dos objetos vecinos
-PASO_BARRIDO = 55.0       # un poco menos que el campo de la camara: las fotos se solapan
+PASO_BARRIDO = 20.0       # un tercio del campo: la foto siguiente sigue viendo lo de la anterior
 VUELTA = 360.0
 
 
@@ -217,13 +219,13 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         distancia = distancia_en(celdas, rumbo, ancho_de(caja, campo) / 2 + 4)
         fuente = "camara+lidar" if distancia else "camara"
         nueva = {"rumbo": rumbo, "distancia": distancia, "pasos": 0}
-        if corte and abs(rumbo) > TOLERANCIA_GRADOS:
+        if corte and abs(rumbo) > GIRO_MIN_GRADOS:
             accion, segundos, girado = _giro(rumbo)
             nueva["rumbo"] = round(rumbo - girado if rumbo > 0 else rumbo + girado, 1)
             detalle = "el LiDAR lo sigue fuera de cuadro" if por == "lidar" else "giro hacia ese borde"
             return _resultado(accion, "%s sale cortado a la %s de la foto; %s" % (destino, corte, detalle),
                               rumbo, distancia, fuente + "+borde", segundos, nueva)
-        if abs(rumbo) <= TOLERANCIA_GRADOS:
+        if abs(rumbo) <= GIRO_MIN_GRADOS:
             if distancia and distancia <= llegada:
                 return _resultado("parar", "Llegue: %s al frente a %d mm" % (destino, distancia),
                                   rumbo, distancia, fuente)
@@ -245,13 +247,15 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         distancia = distancia_en(celdas, rumbo, 12)
         nueva = {"rumbo": rumbo, "distancia": distancia or esperada, "pasos": memoria["pasos"] + 1}
         sigue_ahi = bool(distancia) and (not esperada or distancia <= esperada * 1.3 + 100)
-        if abs(rumbo) <= TOLERANCIA_GRADOS and sigue_ahi:
-            if distancia <= llegada:
+        if abs(rumbo) <= GIRO_MIN_GRADOS:
+            if sigue_ahi and distancia <= llegada:
                 return _resultado("parar", "Llegue: el LiDAR siente %s a %d mm" % (destino, distancia),
                                   rumbo, distancia, "lidar+memoria")
-            return _resultado("avanzar", "La camara lo perdio; el LiDAR lo sigue a %d mm" % distancia,
-                              rumbo, distancia, "lidar+memoria", memoria=nueva)
-        if abs(rumbo) > TOLERANCIA_GRADOS:
+            texto = ("La camara lo perdio; el LiDAR lo sigue a %d mm" % distancia if sigue_ahi
+                     else "Lo acabo de ver al frente; no giro a otro lado")
+            return _resultado("avanzar", texto, rumbo, distancia or esperada, "memoria" if not sigue_ahi else "lidar+memoria",
+                              None if sigue_ahi else 0.35, nueva)
+        if abs(rumbo) > GIRO_MIN_GRADOS:
             accion, segundos, girado = _giro(rumbo)
             nueva["rumbo"] = round(rumbo - girado if rumbo > 0 else rumbo + girado, 1)
             return _resultado(accion, "Vuelvo hacia donde vi %s" % destino, rumbo, distancia,
@@ -402,8 +406,8 @@ def _recordar(destino, entorno, celdas, radio):
     rumbo, distancia = _desde_carro(entorno["pose"], recuerdo["x"], recuerdo["y"])
     recuerdo["usos"] = recuerdo.get("usos", 0) + 1
     alineado = abs(rumbo) <= TOLERANCIA_GRADOS
-    if recuerdo["usos"] > USOS_RECUERDO or (alineado and distancia <= 900):
-        # Deberia verlo y no lo ve: ya no esta ahi (o el mapa se corrio).
+    if recuerdo["usos"] > USOS_RECUERDO or (alineado and distancia <= 450):
+        # Ya esta al frente y cerca, y no lo ve: ya no esta ahi (o el mapa se corrio).
         entorno["mapa"].remove(recuerdo)
         return None
     if not alineado:
