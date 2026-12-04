@@ -106,7 +106,7 @@ class Accion(unittest.TestCase):
         self.assertEqual(decision["distancia"], 900)
         self.assertEqual(decision["fuente"], "camara+lidar")
         self.assertEqual(decision["memoria"]["pasos"], 0)
-        # A 250 mm todavia falta: el tope es radio 150 + 40 = 190 mm.
+        # A 250 mm todavia falta: el tope es radio 150 + 80 = 230 mm.
         self.assertEqual(decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 250}))["accion"], "avanzar")
         self.assertEqual(decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 180}))["accion"], "parar")
         # Caja a la izquierda de la foto: rumbo positivo -> gira a la izquierda, con tiempo proporcional.

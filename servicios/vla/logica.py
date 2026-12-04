@@ -25,7 +25,7 @@ ECO_PROPIO = 80
 TOLERANCIA_GRADOS = 12.0
 # El giro mas corto dura 0,15 s (~17 grados). Por debajo de eso el carro se pasa del objetivo.
 GIRO_MIN_GRADOS = 17.0
-MARGEN_LLEGADA = 40       # mm por encima del radio: para junto al objeto, sin tocarlo
+MARGEN_LLEGADA = 80       # mm por encima del radio: el LiDAR corta aqui para no chocar
 GRADOS_POR_SEGUNDO = 110.0
 PASOS_MEMORIA = 5
 BORDE = 25                # una caja a menos de 25/1000 del lado esta cortada

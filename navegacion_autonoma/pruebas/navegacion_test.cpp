@@ -134,11 +134,11 @@ int main() {
   mapa[0] = 400; mapa[1] = 400;
   mision.actualizar(mapa, c, true, 2, 200);
   assert(mision.fase == Navegacion::RECTO && mision.izquierda == Navegacion::PWM);
-  // A 200 mm (radio 150 + 50) sigue: el tope de la mision es radio+40, mas cerca que el esquive.
-  mapa[0] = 200; mapa[1] = 200;
+  // A 300 mm sigue. A 200 mm (menos de radio+80) el LiDAR corta: no se choca.
+  mapa[0] = 300; mapa[1] = 300;
   mision.actualizar(mapa, c, true, 3, 300);
   assert(mision.fase == Navegacion::RECTO && mision.izquierda == Navegacion::PWM);
-  mapa[0] = 170; mapa[1] = 170;
+  mapa[0] = 200; mapa[1] = 200;
   mision.actualizar(mapa, c, true, 4, 400);
   assert(!mision.activa() && !mision.izquierda && strcmp(mision.motivo, "Parado al lado del objetivo") == 0);
   assert(mision.aplicarMision(3, c, 400));

@@ -144,13 +144,24 @@ class Navegacion {
     return false;
   }
 
-  // El esquive retrocede a radio+80. La mision directa se acerca mas y para a radio+40.
+  // El esquive retrocede a radio+80. La mision directa para a la misma distancia,
+  // en todo el ancho del carro: a 4 cm el impulso alcanza a tocarlo.
   bool hayQueRetroceder(const uint16_t *mapa, const ConfigNavegacion &c) const {
     return ecoFrente(mapa, c, 80.0f);
   }
 
-  bool llegoAlObjetivo(const uint16_t *mapa, const ConfigNavegacion &c) const {
-    return ecoFrente(mapa, c, 40.0f);
+  bool vaAChocar(const uint16_t *mapa, const ConfigNavegacion &c) const {
+    const float limite = c.radio + 80.0f;
+    for (int i = 0; i < 36; ++i) {
+      const float rad = relativo(i, c) * 0.01745329252f;
+      const float x = cosf(rad), y = sinf(rad);
+      if (x <= 0.0f) continue;
+      const uint16_t d = medida(mapa, i);
+      if (d < ECO_PROPIO_MM) continue;
+      const float px = d * x, py = fabsf(d * y);
+      if (py <= c.radio && px < limite) return true;
+    }
+    return false;
   }
 
   // Sin eco en el lado cuenta como espacio abierto, no como pared.
@@ -204,7 +215,7 @@ class Navegacion {
     }
     if (directa) {
       if (!sensor) { parar("Mision sin LiDAR"); return; }
-      if (fase == RECTO && llegoAlObjetivo(mapa, c)) { parar("Parado al lado del objetivo"); return; }
+      if (fase == RECTO && vaAChocar(mapa, c)) { parar("Parado al lado del objetivo"); return; }
       if (fase == RECTO) {
         izquierda = derecha = PWM; motivo = "Acercandose al objetivo";
       } else if (fase == IZQUIERDA || fase == DERECHA) {

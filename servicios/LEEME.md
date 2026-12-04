@@ -50,7 +50,7 @@ Una frase puede pedir algo que no está en la lista, por ejemplo «ve a la perso
 3. **VLA (fusión cámara + LiDAR).**
    - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.
    - El LiDAR da la distancia real: el eco más cercano dentro del ancho de la caja.
-   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 190 mm (radio 150 + 40), unos 4 cm del carro. El esquive de obstáculos sigue frenando antes, a radio + 80.
+   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 230 mm (radio 150 + 80), unos 8 cm del carro. Si algo entra en el ancho del carro antes de eso, el LiDAR corta los motores. El esquive de obstáculos sigue frenando antes, a radio + 100.
    - Si la cámara pierde el objeto, no gira a otro lado: sigue el último rumbo unos pasos. Un giro menor de 17° no se hace, porque ese pulso se pasa del objetivo.
    - Un objeto bajo que el LiDAR no alcanza cuenta como llegada cuando su caja es grande y toca el borde de abajo de la foto.
 
