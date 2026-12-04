@@ -294,9 +294,13 @@ esp_err_t pararWeb(httpd_req_t *req) {
 
 esp_err_t capturaWeb(httpd_req_t *req) {
   if (!camaraIniciada) return httpd_resp_send_500(req);
-  camera_fb_t *vieja = esp_camera_fb_get();
-  if (vieja) esp_camera_fb_return(vieja);
-  vTaskDelay(pdMS_TO_TICKS(100));
+  // Dos cuadros de margen: la exposicion automatica necesita ver la escena nueva
+  // antes de la foto que se manda. Si no, sale el interior negro contra la ventana.
+  for (int i = 0; i < 2; ++i) {
+    camera_fb_t *vieja = esp_camera_fb_get();
+    if (vieja) esp_camera_fb_return(vieja);
+    vTaskDelay(pdMS_TO_TICKS(80));
+  }
   camera_fb_t *imagen = esp_camera_fb_get();
   if (!imagen) return httpd_resp_send_500(req);
   httpd_resp_set_type(req, "image/jpeg");
@@ -396,12 +400,17 @@ bool iniciarCamara() {
   Serial.printf("PSRAM=%s | buferes=%d\n", psram ? "SI" : "NO", config.fb_count);
   const esp_err_t resultado = esp_camera_init(&config);
   Serial.printf("CAMARA init=0x%X\n", (unsigned)resultado);
-  if (resultado == ESP_OK && psram) {
+  if (resultado == ESP_OK) {
     sensor_t *sensor = esp_camera_sensor_get();
     if (sensor) {
-      sensor->set_brightness(sensor, 1);
+      // El salon tiene ventanas al fondo. Sin este sesgo la camara expone el cielo
+      // y el objeto del frente sale oscuro. El tamano sigue en SVGA: luego se achica a 640.
+      sensor->set_brightness(sensor, 2);
+      sensor->set_ae_level(sensor, 2);
+      sensor->set_gainceiling(sensor, GAINCEILING_8X);
       sensor->set_whitebal(sensor, 1);
       sensor->set_awb_gain(sensor, 1);
+      sensor->set_wb_mode(sensor, 0);
       sensor->set_exposure_ctrl(sensor, 1);
       sensor->set_aec2(sensor, 1);
       sensor->set_gain_ctrl(sensor, 1);
