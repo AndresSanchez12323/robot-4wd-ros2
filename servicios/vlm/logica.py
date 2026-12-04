@@ -9,6 +9,9 @@ MAX_OBJETOS = 12
 MAX_EN_VIVO = 8
 # Fondo y etiquetas vacias: no sirven para buscar ni para el panel.
 FONDO = {"pared", "paredes", "suelo", "piso", "techo", "objeto", "objetos", "cosa"}
+# Una caja que el propio modelo califica por debajo de esto no cuenta como el objetivo:
+# en fotos oscuras marca patas y respaldos como la botella con 0.1-0.15.
+MIN_OBJETIVO = 0.5
 
 
 def jpeg_valido(codificado):
@@ -103,7 +106,8 @@ def extraer(texto):
         objetos.append(objeto)
         if len(objetos) >= MAX_OBJETOS:
             break
-    pedidos = [obj for obj in objetos if obj["objetivo"]]
+    pedidos = [obj for obj in objetos
+               if obj["objetivo"] and obj.get("confianza", MIN_OBJETIVO) >= MIN_OBJETIVO]
     elegido = max(pedidos, key=lambda obj: _area(obj["caja"])) if pedidos else None
     for obj in objetos:
         obj["objetivo"] = obj is elegido

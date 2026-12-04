@@ -296,6 +296,9 @@ class Vision(unittest.TestCase):
                          [900, 0, 1000, 40])
         con_nota = extraer('[{"etiqueta":"botella","bbox_2d":[400,200,500,700],"es_objetivo":true,"confianza":0.81}]')
         self.assertEqual(con_nota["objetos"][0]["confianza"], 0.81)
+        dudosa = extraer('[{"etiqueta":"botella","bbox_2d":[625,0,867,445],"es_objetivo":true,"confianza":0.15}]')
+        self.assertFalse(dudosa["visible"])
+        self.assertFalse(dudosa["objetos"][0]["objetivo"])
 
     def test_camara_en_vivo_detecta_sin_objetivo(self):
         vivo = mensaje("", "Zm90bw==")["messages"][1]["content"][1]["text"]
