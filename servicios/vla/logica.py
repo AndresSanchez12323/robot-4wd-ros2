@@ -23,7 +23,7 @@ import math
 ACCIONES = ("explorar", "avanzar", "girar_izquierda", "girar_derecha", "parar")
 ECO_PROPIO = 80
 TOLERANCIA_GRADOS = 12.0
-MARGEN_LLEGADA = 140      # mm por encima del radio del carro
+MARGEN_LLEGADA = 40       # mm por encima del radio: para junto al objeto, sin tocarlo
 GRADOS_POR_SEGUNDO = 110.0
 PASOS_MEMORIA = 3
 BORDE = 25                # una caja a menos de 25/1000 del lado esta cortada

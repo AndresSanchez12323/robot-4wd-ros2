@@ -48,7 +48,7 @@ YOLO-World pequeño corre en el Victus, junto a la cámara, y hace la búsqueda.
 3. **VLA (fusión cámara + LiDAR).**
    - El centro de la caja da el rumbo: `(0,5 − centro) × CAMARA_CAMPO_GRADOS`.
    - El LiDAR da la distancia real: el eco más cercano dentro del ancho de la caja.
-   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 290 mm (radio 150 + 140).
+   - Con el rumbo gira el tiempo justo; con la distancia avanza y para a 190 mm (radio 150 + 40), unos 4 cm del carro. El esquive de obstáculos sigue frenando antes, a radio + 80.
    - Si la cámara pierde el objeto porque está muy cerca o salió del cuadro, sigue el último rumbo con el LiDAR hasta 3 pasos, mientras siga habiendo algo a la distancia esperada.
    - Un objeto bajo que el LiDAR no alcanza cuenta como llegada cuando su caja es grande y toca el borde de abajo de la foto.
 

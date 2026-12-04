@@ -93,8 +93,9 @@ class Accion(unittest.TestCase):
         self.assertEqual(decision["distancia"], 900)
         self.assertEqual(decision["fuente"], "camara+lidar")
         self.assertEqual(decision["memoria"]["pasos"], 0)
-        # A 250 mm (radio 150 + 140 = 290): llego.
-        self.assertEqual(decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 250}))["accion"], "parar")
+        # A 250 mm todavia falta: el tope es radio 150 + 40 = 190 mm.
+        self.assertEqual(decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 250}))["accion"], "avanzar")
+        self.assertEqual(decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 180}))["accion"], "parar")
         # Caja a la izquierda de la foto: rumbo positivo -> gira a la izquierda, con tiempo proporcional.
         izquierda = decidir("gaseosa", _vista([50, 400, 150, 600]), _lidar())
         self.assertEqual(izquierda["accion"], "girar_izquierda")
@@ -113,7 +114,7 @@ class Accion(unittest.TestCase):
         sigue = decidir("gaseosa", _vista(None), _lidar({5: 600}), memoria)
         self.assertEqual(sigue["accion"], "avanzar")
         self.assertEqual(sigue["fuente"], "lidar+memoria")
-        llego = decidir("gaseosa", _vista(None), _lidar({5: 260}), sigue["memoria"])
+        llego = decidir("gaseosa", _vista(None), _lidar({5: 180}), sigue["memoria"])
         self.assertEqual(llego["accion"], "parar")
         # Si el LiDAR ya no siente nada en ese rumbo, no inventa: busca por el lado donde lo vio.
         self.assertEqual(decidir("gaseosa", _vista(None), _lidar(), memoria)["fuente"], "barrido")
