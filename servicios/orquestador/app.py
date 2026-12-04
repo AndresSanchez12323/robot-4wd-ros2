@@ -223,6 +223,20 @@ def _estado():
     return estado, lidar
 
 
+def _esperar_orden(limite):
+    """El carro corta solo la orden con topes: se espera a que termine en vez de pararlo antes."""
+    fin = time.monotonic() + limite + 0.5
+    detener.wait(0.35)
+    while not detener.is_set() and time.monotonic() < fin:
+        try:
+            estado, _lidar = _estado()
+        except Caido:
+            return
+        if not estado.get("activa"):
+            return
+        detener.wait(0.12)
+
+
 def _esperar_quieto():
     for _intento in range(20):
         if detener.is_set():
@@ -463,7 +477,9 @@ def _recorrer(texto, fin):
             ultima = accion
             ordenes += 1
             confirmado = bool(visto and accion == "avanzar")
-            if accion.startswith("girar_"):
+            if "ms" in orden:
+                _esperar_orden(orden["ms"] / 1000.0)
+            elif accion.startswith("girar_"):
                 segundos = decision.get("segundos")
                 # Hacia el objetivo el tiempo es el del angulo: un minimo de 0,15 s se pasa de largo.
                 piso = 0.08 if str(decision.get("fuente", "")).startswith(("camara", "memoria", "mapa", "lidar+")) else 0.15
