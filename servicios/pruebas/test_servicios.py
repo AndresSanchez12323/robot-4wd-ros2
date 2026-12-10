@@ -174,6 +174,16 @@ class Accion(unittest.TestCase):
         self.assertEqual(decidir("gaseosa", _vista(None), _lidar(),
                                  {"rumbo": -40.0, "distancia": 0, "pasos": 1})["accion"], "girar_derecha")
 
+    def test_un_eco_nuevo_no_se_atribuye_a_la_botella_sin_distancia_previa(self):
+        memoria = {"rumbo": 10.0, "distancia": 0, "pasos": 0}
+        for distancia in (899, 780):
+            paso = decidir("botella", _vista(None), _lidar({5: distancia}), memoria)
+            self.assertEqual(paso["fuente"], "memoria")
+            self.assertEqual(paso["distancia"], 0)
+            self.assertLessEqual(paso["segundos"], 0.35)
+            memoria = paso["memoria"]
+            self.assertEqual(memoria["distancia"], 0)
+
     def test_el_lidar_agrupa_objetos_y_descarta_paredes(self):
         objetos = objetos_lidar(_lidar({85: 700, 95: 720, -45: 1500})["celdas"])
         self.assertEqual(len(objetos), 2)

@@ -314,11 +314,12 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         rumbo = float(memoria["rumbo"])
         esperada = memoria.get("distancia") if isinstance(memoria.get("distancia"), int) else 0
         distancia = distancia_en(celdas, rumbo, 12)
-        nueva = {"rumbo": rumbo, "distancia": distancia or esperada, "pasos": memoria["pasos"] + 1}
-        # El eco es el mismo objeto solo si cuadra con lo que el carro alcanzo a avanzar:
-        # de 1288 mm no se pasa a 178 mm en un paso; eso es otra cosa que se cruzo.
-        sigue_ahi = bool(distancia) and (not esperada or
-                                         esperada - ACERCAMIENTO_MAX_MM <= distancia <= esperada * 1.3 + 100)
+        # El eco requiere una distancia previa del objetivo y un cambio compatible con el avance.
+        # Si falta esa referencia, un eco en ese rumbo puede ser una persona, una silla o una pared.
+        sigue_ahi = bool(distancia and esperada and
+                         esperada - ACERCAMIENTO_MAX_MM <= distancia <= esperada * 1.3 + 100)
+        distancia_objetivo = distancia if sigue_ahi else esperada
+        nueva = {"rumbo": rumbo, "distancia": distancia_objetivo, "pasos": memoria["pasos"] + 1}
         if abs(rumbo) <= GIRO_MIN_GRADOS:
             if sigue_ahi and distancia <= CERCA_SIN_CAMARA:
                 # Tan cerca y al frente la camara lo veria. No lo ve: el eco es otra cosa (una
@@ -327,12 +328,12 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
                 return _buscar(destino, objetos, sin_rumbo, campo)
             texto = ("La camara lo perdio; el LiDAR lo sigue a %d mm" % distancia if sigue_ahi
                      else "Lo acabo de ver al frente; no giro a otro lado")
-            return _resultado("avanzar", texto, rumbo, distancia or esperada, "memoria" if not sigue_ahi else "lidar+memoria",
+            return _resultado("avanzar", texto, rumbo, distancia_objetivo, "memoria" if not sigue_ahi else "lidar+memoria",
                               None if sigue_ahi else 0.35, nueva)
         if abs(rumbo) > GIRO_MIN_GRADOS:
             accion, segundos, girado = _giro(rumbo)
             nueva["rumbo"] = round(rumbo - girado if rumbo > 0 else rumbo + girado, 1)
-            return _resultado(accion, "Vuelvo hacia donde vi %s" % destino, rumbo, distancia,
+            return _resultado(accion, "Vuelvo hacia donde vi %s" % destino, rumbo, distancia_objetivo,
                               "memoria", segundos, nueva)
     return _buscar(destino, objetos, memoria, campo)
 
