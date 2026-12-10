@@ -216,8 +216,37 @@ def _resultado(accion, motivo, rumbo=None, distancia=0, fuente="", segundos=None
     return salida
 
 
+def _cm(mm):
+    return max(1, int(round(float(mm) / 10.0)))
+
+
 def _lado(rumbo):
     return "izquierda" if rumbo > 0 else "derecha"
+
+
+def _barrido_fino(destino, memoria):
+    """La camara la perdio: un paso minimo a la izquierda, tres a la derecha, cinco a la izquierda
+    y asi. Cada orden es el giro mas corto, para que la foto siguiente siga viendo el plano anterior.
+    None cuando ese barrido ya cubrio el frente."""
+    previa = memoria.get("barrido") if isinstance(memoria, dict) else None
+    previa = previa if isinstance(previa, dict) else {}
+    lado = previa.get("lado") if previa.get("lado") in (1, -1) else 1
+    ancho = previa.get("ancho") if isinstance(previa.get("ancho"), int) and previa["ancho"] >= 1 else 1
+    hechos = previa.get("hechos") if isinstance(previa.get("hechos"), int) and previa["hechos"] >= 0 else 0
+    total = previa.get("total") if isinstance(previa.get("total"), (int, float)) else 0.0
+    if total >= GIRO_MIN_GRADOS * (1 + 3 + 5 + 7):
+        return None
+    if hechos >= ancho:
+        lado = -lado
+        ancho += 2
+        hechos = 0
+    accion, segundos, girado = _giro_vista(lado * GIRO_MIN_GRADOS)
+    firmado = girado if lado > 0 else -girado
+    return _resultado(accion, "Perdi %s; un paso a la %s, tramo %d (%d de %d)" % (
+        destino, _lado(lado), ancho, hechos + 1, ancho),
+        firmado, fuente="fino", segundos=segundos,
+        memoria={"barrido": {"lado": lado, "ancho": ancho, "hechos": hechos + 1,
+                             "total": round(total + girado, 1)}})
 
 
 def _buscar(destino, objetos, memoria, campo):
@@ -285,24 +314,34 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         if _caja_llena(caja):
             return _resultado("retroceder", "La caja llena la foto; retrocedo y miro otra vez",
                               rumbo, distancia, fuente, 0.4, nueva)
-        if corte and abs(rumbo) > GIRO_MIN_GRADOS:
-            accion, segundos, girado = _giro_vista(rumbo)
-            firmado = girado if rumbo > 0 else -girado
-            nueva["rumbo"] = round(rumbo - firmado, 1)
+        frente = distancia_en(celdas, 0.0, 12)
+        if corte:
+            # Ya esta a unos centimetros y se sale de la foto: es llegada, no otro avance.
+            if frente and radio <= frente <= llegada + 80:
+                return _resultado("parar", "Llegue: %s se sale de la foto a %d cm" % (destino, _cm(frente)),
+                                  rumbo, frente, fuente)
+            hacia = rumbo if abs(rumbo) >= 5 else (GIRO_MIN_GRADOS if corte == "izquierda" else -GIRO_MIN_GRADOS)
+            accion, segundos, girado = _giro_vista(hacia)
+            firmado = girado if hacia > 0 else -girado
+            nueva["rumbo"] = round((rumbo or hacia) - firmado, 1)
             detalle = "el LiDAR lo sigue fuera de cuadro" if por == "lidar" else "giro hacia ese borde"
             nombre_fuente = "camara+lidar+borde" if por == "lidar" else fuente + "+borde"
             return _resultado(accion, "%s sale cortado a la %s; un paso para que siga en la foto" % (destino, corte),
                               firmado, distancia, nombre_fuente, segundos, nueva)
         if abs(rumbo) <= GIRO_MIN_GRADOS:
             if distancia and distancia <= llegada:
-                return _resultado("parar", "Llegue: %s al frente a %d mm" % (destino, distancia),
+                return _resultado("parar", "Llegue: %s al frente a %d cm" % (destino, _cm(distancia)),
                                   rumbo, distancia, fuente)
             if _cerca_por_camara(caja):
                 # Objeto bajo: el LiDAR puede estar midiendo la pared de atras.
                 return _resultado("parar", "Llegue: %s ocupa el frente de la foto" % destino,
                                   rumbo, 0, "camara")
-            texto = "%s al frente%s" % (destino, ", a %d mm" % distancia if distancia else "")
-            return _resultado("avanzar", "Objetivo confirmado: " + texto, rumbo, distancia, fuente, memoria=nueva)
+            texto = "%s al frente%s" % (destino, ", a %d cm" % _cm(distancia) if distancia else "")
+            orden = _resultado("avanzar", "Objetivo confirmado: " + texto, rumbo, distancia, fuente, memoria=nueva)
+            # Descentrada: un avance largo la empuja fuera de la foto. El paso es corto y se vuelve a centrar.
+            if abs(rumbo) > 8:
+                orden["segundos"] = 0.35
+            return orden
         accion, segundos, girado = _giro_vista(rumbo)
         firmado = girado if rumbo > 0 else -girado
         nueva["rumbo"] = round(rumbo - firmado, 1)
@@ -320,20 +359,21 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         sigue_ahi = bool(distancia) and (not esperada or
                                          esperada - ACERCAMIENTO_MAX_MM <= distancia <= esperada * 1.3 + 100)
         if abs(rumbo) <= GIRO_MIN_GRADOS:
-            if sigue_ahi and distancia <= CERCA_SIN_CAMARA:
-                # Tan cerca y al frente la camara lo veria. No lo ve: el eco es otra cosa (una
-                # rejilla, una pata). Sin camara no se da por llegada: se olvida y se busca de nuevo.
-                sin_rumbo = {k: v for k, v in memoria.items() if k not in ("rumbo", "distancia", "pasos")}
-                return _buscar(destino, objetos, sin_rumbo, campo)
-            texto = ("La camara lo perdio; el LiDAR lo sigue a %d mm" % distancia if sigue_ahi
-                     else "Lo acabo de ver al frente; no giro a otro lado")
-            return _resultado("avanzar", texto, rumbo, distancia or esperada, "memoria" if not sigue_ahi else "lidar+memoria",
-                              None if sigue_ahi else 0.35, nueva)
-        if abs(rumbo) > GIRO_MIN_GRADOS:
-            accion, segundos, girado = _giro(rumbo)
-            nueva["rumbo"] = round(rumbo - girado if rumbo > 0 else rumbo + girado, 1)
-            return _resultado(accion, "Vuelvo hacia donde vi %s" % destino, rumbo, distancia,
-                              "memoria", segundos, nueva)
+            # Ya la tenia al frente y se salio de la foto al acercarse. El eco sigue ahi: es llegada.
+            venia_cerca = not esperada or esperada <= CERCA_SIN_CAMARA
+            if sigue_ahi and venia_cerca and distancia < radio:
+                return _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % distancia,
+                                  rumbo, distancia, "lidar+memoria", 0.45, nueva)
+            if sigue_ahi and venia_cerca and distancia <= llegada + 80:
+                return _resultado("parar", "Llegue: %s quedo a %d cm y salio de la foto" % (destino, _cm(distancia)),
+                                  rumbo, distancia, "lidar+memoria", memoria=nueva)
+        fino = _barrido_fino(destino, memoria)
+        if fino:
+            return fino
+    elif isinstance(memoria, dict) and isinstance(memoria.get("barrido"), dict):
+        fino = _barrido_fino(destino, memoria)
+        if fino:
+            return fino
     return _buscar(destino, objetos, memoria, campo)
 
 
@@ -600,11 +640,11 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
             decision = _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % tapa,
                                   decision.get("rumbo"), tapa, decision.get("fuente"), 0.45, decision.get("memoria"))
         elif tapa <= radio + MARGEN_LLEGADA + (LLEGADA_CAJA_ALTA if solo_camara else 0):
-            decision = _resultado("parar", "Llegue: %s al frente a %d mm" % (destino, tapa),
+            decision = _resultado("parar", "Llegue: %s al frente a %d cm" % (destino, _cm(tapa)),
                                   decision.get("rumbo"), tapa, decision.get("fuente"), memoria=decision.get("memoria"))
         else:
             decision = dict(decision, distancia=tapa,
-                            motivo="Objetivo confirmado: %s al frente, a %d mm" % (destino, tapa))
+                            motivo="Objetivo confirmado: %s al frente, a %d cm" % (destino, _cm(tapa)))
             decision.pop("segundos", None)
     elif str(decision.get("fuente", "")).startswith("camara") or decision["accion"] == "parar":
         # La camara ve el objetivo. Si hay un eco que cuadra con la caja, es el y no se rodea.

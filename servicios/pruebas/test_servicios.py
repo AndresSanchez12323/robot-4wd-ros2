@@ -153,26 +153,43 @@ class Accion(unittest.TestCase):
         self.assertEqual(pegada["accion"], "parar")
         memoria = {"rumbo": 2.0, "distancia": 700, "pasos": 0}
         sigue = decidir("gaseosa", _vista(None), _lidar({5: 600}), memoria)
-        self.assertEqual(sigue["accion"], "avanzar")
-        self.assertEqual(sigue["fuente"], "lidar+memoria")
-        # Cerca y al frente la camara lo tendria que ver: sin camara no hay llegada, se busca de nuevo.
+        self.assertEqual(sigue["accion"], "girar_izquierda")
+        self.assertEqual(sigue["fuente"], "fino")
+        self.assertEqual(sigue["memoria"]["barrido"]["ancho"], 1)
+        # A 400 mm, viniendo de lejos, no es llegada: sigue el barrido, ahora a la derecha.
         pegado = decidir("gaseosa", _vista(None), _lidar({5: 400}), sigue["memoria"])
-        self.assertNotEqual(pegado["accion"], "parar")
-        self.assertNotEqual(pegado["accion"], "avanzar")
+        self.assertEqual(pegado["accion"], "girar_derecha")
+        self.assertEqual(pegado["memoria"]["barrido"]["ancho"], 3)
         self.assertNotIn("rumbo", pegado["memoria"])
+        # La tenia al frente, se salio de la foto a 17 cm: es llegada, no otra busqueda.
+        cerca = decidir("botella", _vista(None), _lidar({0: 170}),
+                        {"rumbo": 3.0, "distancia": 320, "pasos": 1})
+        self.assertEqual(cerca["accion"], "parar")
+        self.assertEqual(cerca["fuente"], "lidar+memoria")
+        # Se sale por el borde y el eco de delante ya esta a 20 cm: para, no sigue avanzando.
+        al_borde = decidir("botella", _vista([960, 300, 1000, 700]), _lidar({0: 200}))
+        self.assertEqual(al_borde["accion"], "parar")
         # De 1288 mm a 178 mm en un paso no es la misma botella: algo se cruzo, no se da por llegada.
         cruzado = decidir("botella", _vista(None), _lidar({5: 178}), {"rumbo": 1.0, "distancia": 1288, "pasos": 1})
         self.assertNotEqual(cruzado["accion"], "parar")
-        # Lo acaba de ver al frente y el LiDAR no lo distingue: no gira a otro lado.
+        # La acaba de perder: el primer paso del barrido es a la izquierda, de 17 grados.
         sigue_frente = decidir("gaseosa", _vista(None), _lidar(), memoria)
-        self.assertEqual(sigue_frente["accion"], "avanzar")
-        self.assertEqual(sigue_frente["fuente"], "memoria")
+        self.assertEqual(sigue_frente["accion"], "girar_izquierda")
+        self.assertAlmostEqual(sigue_frente["rumbo"], 17.0)
         # La memoria caduca: se busca de nuevo (lo que esta al frente ya lo miro la camara).
         caduca = decidir("gaseosa", _vista(None), _lidar({5: 600}), {"rumbo": 2.0, "distancia": 700, "pasos": 5})
         self.assertEqual(caduca["fuente"], "barrido")
-        # Memoria con rumbo lateral: vuelve a girar hacia alli.
+        # Aunque se perdio por la derecha, el barrido empieza con un paso a la izquierda.
         self.assertEqual(decidir("gaseosa", _vista(None), _lidar(),
-                                 {"rumbo": -40.0, "distancia": 0, "pasos": 1})["accion"], "girar_derecha")
+                                 {"rumbo": -40.0, "distancia": 0, "pasos": 1})["accion"], "girar_izquierda")
+        # 1 a la izquierda, 3 a la derecha, 5 a la izquierda. Cada uno es el giro minimo.
+        mem, lados = {"rumbo": 2.0, "distancia": 800, "pasos": 0}, []
+        for _ in range(1 + 3 + 5):
+            paso = decidir("botella", _vista(None), _lidar(), mem)
+            self.assertAlmostEqual(abs(paso["rumbo"]), 17.0)
+            lados.append(1 if paso["accion"] == "girar_izquierda" else -1)
+            mem = paso["memoria"]
+        self.assertEqual(lados, [1] + [-1] * 3 + [1] * 5)
 
     def test_el_lidar_agrupa_objetos_y_descarta_paredes(self):
         objetos = objetos_lidar(_lidar({85: 700, 95: 720, -45: 1500})["celdas"])
@@ -212,10 +229,11 @@ class Accion(unittest.TestCase):
         self.assertEqual(acciones[-1], "explorar")
 
     def test_rodea_lo_que_tapa_el_camino(self):
-        # Sin la botella en la foto, un eco a 400 mm en el pasillo se rodea.
+        # La camara ve la botella lejos, pero una pata a 400 mm tapa el pasillo: se rodea.
+        # Si la camara ya la perdio, no se da ese giro grande: entra el barrido de pasos cortos.
         lidar = _lidar({5: 1500, -5: 1500, -15: 400, -25: 420})
-        memoria = {"rumbo": 0.0, "distancia": 1500, "pasos": 0}
-        primero = decidir("gaseosa", _vista(None), lidar, memoria)
+        primero = decidir("gaseosa", _vista([470, 430, 530, 520]),
+                          _lidar({-5: 400, 0: 400, 5: 400}))
         self.assertEqual(primero["accion"], "girar_izquierda")
         self.assertEqual(primero["fuente"], "esquive")
         # Con la botella a la vista no se rodea: el carro va hacia ella.
@@ -243,7 +261,10 @@ class Accion(unittest.TestCase):
         alta = decidir("botella", _vista([351, 0, 620, 875]), _lidar({-25: 360, 5: 1800}))
         self.assertEqual(alta["accion"], "parar")
         self.assertNotIn("rodeo", alta["memoria"])
-        self.assertEqual(vuelve["accion"], "girar_derecha")
+        # Tras el rodeo la camara no la ve: no vuelve con un giro grande, barre con el paso minimo.
+        self.assertEqual(vuelve["accion"], "girar_izquierda")
+        self.assertEqual(vuelve["fuente"], "fino")
+        self.assertAlmostEqual(abs(vuelve["rumbo"]), 17.0)
         # Si el pasillo esta libre hasta el objetivo, avanza normal y con tiempo acotado.
         libre = decidir("gaseosa", _vista([450, 400, 550, 700]), _lidar({5: 1500}))
         self.assertEqual(libre["accion"], "avanzar")
