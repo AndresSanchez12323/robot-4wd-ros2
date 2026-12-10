@@ -22,6 +22,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -88,7 +89,8 @@ class Carro:
                 self._enviar("application/json", json.dumps(estado).encode())
 
             def do_POST(self):
-                accion = "manual" if self.path.startswith("/manual") else self.path.split("accion=", 1)[-1]
+                pedido = urlsplit(self.path)
+                accion = "manual" if pedido.path == "/manual" else parse_qs(pedido.query).get("accion", [""])[0]
                 with carro.candado:
                     carro.accion = accion
                     carro.ordenes.append((time.monotonic(), accion))

@@ -106,6 +106,8 @@ docker compose -f compose.victus.yaml logs -f agente     # "puente: conectando a
 
 En el panel, la tarjeta `puente` dice «Victus conectado» y `robot` sale LISTO cuando el S3 responde.
 
+Para abrir el panel en el Victus con imágenes directas del ESP32, inicia también el servicio `panel` con `docker compose -f compose.victus.yaml up -d --build panel`. Entra en http://localhost:4000/ con un usuario de `USUARIOS` y pulsa **Ver cámara en vivo**. La vista local actualiza la imagen con capturas consecutivas y se cierra al enviar una misión, activar el mando o pedir una detección. GraphQL y el reconocimiento siguen ejecutándose en AWS.
+
 ## Mando PS4
 
 Es un modo aparte. **El modo autónomo no cambia:** las misiones usan las mismas velocidades y el mismo esquive de siempre. Mientras se maneja con el mando no se puede lanzar una misión, y viceversa.

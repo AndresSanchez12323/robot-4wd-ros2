@@ -41,7 +41,7 @@ Wi-Fi Lamborgini, página http://192.168.4.1/. La página debe decir Version 1.6
 
 1. Con el robot parado, confirmar frente y radio150mm. Centrar un objeto delante y seleccionar su ángulo en el radar; no convertir15cm en grados. Comparar la línea de valores aplicados con los campos escritos.
 2. Nuevo selector obligatorio: sentido angular del LiDAR. Mover el objeto del frente un poco hacia la derecha física del carro y observar si su ángulo aumenta o disminuye. Elegir crece hacia derecha si aumenta y crece hacia izquierda si disminuye. En el cruce359→0 aumenta; 0→359 disminuye. No asumir un sentido sin comprobarlo. El dibujo del radar por sí solo no demuestra la orientación física del sensor.
-3. Pulsar Confirmar frente y radio y comprobar que la línea aplicada incluye el sentido elegido. La configuración permanece en RAM y debe confirmarse al reiniciarS3. Cambiarla cancela la corrida para impedir modificar geometría en marcha.
+3. Pulsar Confirmar frente y radio y comprobar que la línea aplicada incluye el sentido elegido. El S3 guarda el frente, el radio y el sentido en su memoria interna y los recupera al reiniciar. Volver a calibrar si cambia la posición del LiDAR o el radio del chasis. El carro debe estar detenido para cambiar la calibración.
 4. Retirar el objeto de referencia y comprobar LiDAR, UART, MPU y operador. La cámara puede estar pendiente sin cancelar el permiso de navegación.
 5. Para validar los dos sentidos, primero comprobarlos con ruedas elevadas. Luego en suelo libre ensayar un obstáculo delante con más espacio a derecha y después con más espacio a izquierda. Mantener STOP y el interruptor accesibles. Registrar capturas con motivo y Última parada si algo falla.
 

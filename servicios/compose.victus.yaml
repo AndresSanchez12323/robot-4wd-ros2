@@ -7,6 +7,20 @@ name: robot-victus
 #   docker compose -f compose.victus.yaml up -d --build
 
 services:
+  panel:
+    profiles: [panel]
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4000:4000"
+    environment:
+      TOKEN: ${TOKEN:?}
+      USUARIOS: ${USUARIOS:-}
+      EN_NUBE: "1"
+      GRAPHQL_REMOTO: ${PANEL_AWS_URL:-https://54-242-66-75.sslip.io/graphql}
+      VIDEO_LOCAL_URL: ${VIDEO_LOCAL_URL:-http://192.168.4.1/captura}
   detector:
     build:
       context: .

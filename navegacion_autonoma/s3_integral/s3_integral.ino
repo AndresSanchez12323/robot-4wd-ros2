@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <ArduinoOTA.h>
+#include <Preferences.h>
 #include <atomic>
 #include "esp_camera.h"
 #include "esp_http_server.h"
@@ -23,11 +24,24 @@ constexpr char NOMBRE_RED[] = "Lamborgini";
 #endif
 
 Navegacion navegacion;
-std::atomic<uint32_t> geometria{0}; // RAM: vuelve a confirmar el frente tras reiniciar.
+constexpr char ESPACIO_CALIBRACION[] = "navegacion";
+constexpr char CLAVE_GEOMETRIA[] = "geometria-v1";
+std::atomic<uint32_t> geometria{0};
 uint32_t corrida = 0, bloqueadaDevkit = 0;
-ConfigNavegacion configuracion() {
-  const uint32_t g = geometria.load();
+ConfigNavegacion decodificarGeometria(uint32_t g) {
   return {int(g & 511), int((g >> 9) & 2047), bool(g & 0x80000000u), !(g & 0x40000000u)};
+}
+
+ConfigNavegacion configuracion() {
+  return decodificarGeometria(geometria.load());
+}
+
+void restaurarGeometria() {
+  Preferences memoria;
+  if (!memoria.begin(ESPACIO_CALIBRACION, true)) return;
+  const uint32_t guardada = memoria.getUInt(CLAVE_GEOMETRIA, 0);
+  memoria.end();
+  if (decodificarGeometria(guardada).valida()) geometria.store(guardada);
 }
 HardwareSerial enlace(1);
 HardwareSerial puertoLidar(2);
@@ -222,9 +236,20 @@ esp_err_t configurarWeb(httpd_req_t *req) {
   long frente = strtol(f, &finF, 10), radio = strtol(r, &finR, 10);
   if (!*f || !*r || *finF || *finR || frente < 0 || frente >= 360 || radio < 100 || radio > 1000)
     return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Geometria fuera de rango");
-  geometria.store(0x80000000u | (strcmp(sentido, "-1") == 0 ? 0x40000000u : 0u) | (uint32_t(radio) << 9) | uint32_t(frente));
+  const uint32_t nueva = 0x80000000u | (strcmp(sentido, "-1") == 0 ? 0x40000000u : 0u) |
+                         (uint32_t(radio) << 9) | uint32_t(frente);
+  if (nueva != geometria.load()) {
+    Preferences memoria;
+    if (!memoria.begin(ESPACIO_CALIBRACION))
+      return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "No se pudo abrir la memoria de calibracion");
+    const size_t escritos = memoria.putUInt(CLAVE_GEOMETRIA, nueva);
+    memoria.end();
+    if (escritos != sizeof(nueva))
+      return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "No se pudo guardar la calibracion");
+    geometria.store(nueva);
+  }
   solicitudStop.store(true); // evita carreras con un ARRANCAR simultaneo.
-  return httpd_resp_send(req, "Frente y radio confirmados. Retira el objeto de referencia.", HTTPD_RESP_USE_STRLEN);
+  return httpd_resp_send(req, "Calibracion guardada. Retira el objeto de referencia.", HTTPD_RESP_USE_STRLEN);
 }
 
 int codigoMision(const char *accion) {
@@ -475,6 +500,7 @@ void setup() {
   enlace.setRxBufferSize(2048);
   enlace.begin(115200, SERIAL_8N1, 42, 41);
   enviarRobot(enlace, "STOP");
+  restaurarGeometria();
   puertoLidar.setRxBufferSize(8192);
   puertoLidar.begin(230400, SERIAL_8N1, 1, 2);
   camaraIniciada = iniciarCamara();

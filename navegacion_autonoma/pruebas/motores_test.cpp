@@ -53,5 +53,31 @@ int main() {
     procesarEnlace(m); loop();
     assert(!moviendo && std::string(motivo)==FALLO_ENCODER[i]);
   }
+  // El MPU montado con Z hacia abajo debe corregir en el sentido fisico.
+  ControlRumbo rumbo;
+  const int avance[4] = {140, 140, 140, 140};
+  const int giro[4] = {-140, -140, 140, 140};
+  const int frenado[4] = {0, 0, 0, 0};
+  int salidaCorregida[4];
+  rumbo.medir(100, 0, 0, -1, 0, 0, -0.4f, true);
+  rumbo.ajustar(avance, salidaCorregida, true);
+  rumbo.medir(150, 0, 0, -1, 0, 0, -0.4f, false);
+  rumbo.ajustar(avance, salidaCorregida, true);
+  for (int pwm : salidaCorregida) assert(pwm == 140);  // Compensacion del sesgo.
+  for (uint32_t t = 200; t <= 400; t += 50) rumbo.medir(t, 0, 0, -1, 0, 0, -35, false);
+  rumbo.ajustar(avance, salidaCorregida, true);
+  assert(salidaCorregida[0] == 140 && salidaCorregida[1] == 140);
+  assert(salidaCorregida[2] == salidaCorregida[3] && salidaCorregida[2] < 140 && salidaCorregida[2] >= 100);
+  rumbo.ajustar(giro, salidaCorregida, true);
+  for (int i = 0; i < 4; ++i) assert(salidaCorregida[i] == giro[i]);
+  rumbo.ajustar(avance, salidaCorregida, true);
+  for (uint32_t t = 450; t <= 650; t += 50) rumbo.medir(t, 0, 0, -1, 0, 0, 35, false);
+  rumbo.ajustar(avance, salidaCorregida, true);
+  assert(salidaCorregida[2] == 140 && salidaCorregida[3] == 140);
+  assert(salidaCorregida[0] == salidaCorregida[1] && salidaCorregida[0] < 140 && salidaCorregida[0] >= 100);
+  rumbo.ajustar(frenado, salidaCorregida, false);
+  for (int pwm : salidaCorregida) assert(pwm == 0);
+  rumbo.ajustar(avance, salidaCorregida, true);
+  for (int pwm : salidaCorregida) assert(pwm == 140);
   std::cout<<"OK: salidas de cuatro motores, inversion, pausa no bloqueante, STOP, UART tardia, encoders y MPU\n";
 }

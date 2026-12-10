@@ -208,6 +208,10 @@ main{display:grid;gap:16px;padding:16px 16px 48px;grid-template-columns:repeat(1
 .lienzo.foto{aspect-ratio:16/8;transition:aspect-ratio .3s}
 .lienzo.foto.conFoto{aspect-ratio:4/3}
 .lienzo.foto canvas{height:100%;object-fit:contain;background:#111}
+.lienzo.foto.enVivo{aspect-ratio:4/3}
+.lienzo.foto.enVivo canvas,.lienzo.foto.enVivo .vacio{display:none}
+.lienzo.foto img{width:100%;height:100%;object-fit:contain;background:#111}
+#alternarVideo[hidden],#videoLocal[hidden],#camInfo[hidden]{display:none}
 .vacio{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;color:var(--suave);
   text-align:center;padding:24px;background:#fafafa;font-size:13px}
 .vacio svg{opacity:.5}
@@ -425,8 +429,10 @@ main{display:grid;gap:16px;padding:16px 16px 48px;grid-template-columns:repeat(1
   <section class="tarjeta vidrio c7">
     <div class="cab"><h2>Cámara</h2><span class="sub">ESP32-S3</span>
       <div class="der"><input id="objMirar" class="campo chico" placeholder="Objeto" maxlength="40">
-      <button class="boton sec" id="mirar" type="button">Detectar sin moverse</button></div></div>
+      <button class="boton sec" id="mirar" type="button">Detectar sin moverse</button>
+      <button class="boton sec" id="alternarVideo" type="button" hidden aria-pressed="false">Ver cámara en vivo</button></div></div>
     <div class="lienzo foto"><canvas id="camara" width="800" height="600"></canvas>
+      <img id="videoLocal" alt="Cámara en vivo del carro" hidden>
       <div class="vacio" id="camVacia"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.4-2h6.6l1.4 2h1.8A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.5"/></svg>
         Encendiendo la cámara…<br>En unos segundos verás lo que detecta.</div></div>
     <div class="leyenda" id="camInfo"></div>
@@ -465,6 +471,7 @@ main{display:grid;gap:16px;padding:16px 16px 48px;grid-template-columns:repeat(1
 <script>
 const $ = (id) => document.getElementById(id);
 const AWS = new Set(/*AWS*/['llm', 'vlm', 'gpu']);
+const VIDEO_LOCAL = /*VIDEO_LOCAL*/'';
 const ORDEN = ['gateway','orquestador','monitor','catalogo','bitacora','puente','robot','vla','detector','llm','vlm','gpu'];
 let escala = Number(localStorage.getItem('escala') || 2000);
 let ultimaVista = -1, foto = null, vista = null, tele = null, ultimaMision = null;
@@ -511,6 +518,7 @@ async function mision(){
   try{
     const {mision:m} = await gql('query{ mision{ estado detalle nombres lugar accion bitacora{ estado detalle lugar accion } } }');
     ultimaMision = m;
+    if (!$('videoLocal').hidden && ['manual','en_marcha','revisando'].includes(m.estado)) videoLocal(false);
     const clase = m.estado==='en_marcha'||m.estado==='revisando' ? 'aviso' : m.estado==='manual' ? 'azul' : m.estado==='completa' ? 'ok' : m.estado==='detenida'||m.estado==='rechazada' ? 'mal' : '';
     $('estadoMision').innerHTML = pastillaHtml(clase, (NOMBRE_ESTADO[m.estado] || m.estado) + (m.detalle ? ' · ' + m.detalle : ''));
     $('mLugar').textContent = m.lugar || '—';
@@ -526,6 +534,48 @@ async function mision(){
 
 /* ---------- percepción (cámara + cajas) ---------- */
 const CAMPOS = 'numero objetivo objetos{ etiqueta x1 y1 x2 y2 objetivo confianza } rumbo distancia fuente modelo accion motivo radio celdas{ angulo distancia }';
+let temporizadorVideo = 0;
+function falloVideoLocal(){
+  if ($('videoLocal').hidden) return;
+  videoLocal(false);
+  aviso('No responde la cámara local del ESP32.');
+}
+function actualizarVideoLocal(){
+  const imagen = $('videoLocal');
+  if (imagen.hidden) return;
+  const url = new URL(VIDEO_LOCAL);
+  url.searchParams.set('t', Date.now());
+  imagen.src = url.href;
+  temporizadorVideo = setTimeout(falloVideoLocal, 3500);
+}
+function videoLocal(activo){
+  const imagen = $('videoLocal'), boton = $('alternarVideo');
+  clearTimeout(temporizadorVideo);
+  imagen.hidden = !activo;
+  imagen.parentElement.classList.toggle('enVivo', activo);
+  $('camInfo').hidden = activo;
+  boton.setAttribute('aria-pressed', String(activo));
+  boton.textContent = activo ? 'Ver última detección' : 'Ver cámara en vivo';
+  if (activo) actualizarVideoLocal();
+  else imagen.removeAttribute('src');
+}
+if (VIDEO_LOCAL){
+  $('alternarVideo').hidden = false;
+  $('alternarVideo').onclick = () => {
+    if (!$('videoLocal').hidden) { videoLocal(false); return; }
+    if (manual || tele?.activa || tele?.moviendo || $('mirar').disabled ||
+        ['manual','en_marcha','revisando'].includes(ultimaMision?.estado)){
+      aviso('La cámara en vivo está disponible con el carro quieto y sin detección en curso.');
+      return;
+    }
+    videoLocal(true);
+  };
+  $('videoLocal').onerror = falloVideoLocal;
+  $('videoLocal').onload = () => {
+    clearTimeout(temporizadorVideo);
+    if (!$('videoLocal').hidden) temporizadorVideo = setTimeout(actualizarVideoLocal, 150);
+  };
+}
 async function percepcion(){
   try{
     const {percepcion:p} = await gql(`query{ percepcion{ ${CAMPOS} } }`);
@@ -776,6 +826,7 @@ async function catalogo(){
 /* ---------- acciones ---------- */
 $('ir').onclick = async () => {
   const texto = $('frase').value.trim(); if (!texto) return;
+  videoLocal(false);
   aviso('Enviando misión…');
   try{ await gql('mutation($t:String!){ iniciar(texto:$t){ estado } }', {t:texto}); aviso('Misión enviada.'); }
   catch(e){ aviso(e.message); }
@@ -786,6 +837,7 @@ $('parar').onclick = async () => {
 };
 $('mirar').onclick = async () => {
   const objeto = $('objMirar').value.trim(); if (!objeto) { aviso('Escribe qué objeto buscar.'); return; }
+  videoLocal(false);
   $('mirar').disabled = true; aviso('Tomando foto y detectando ' + objeto + '…');
   try{ const {mirar} = await gql(`mutation($o:String!){ mirar(objeto:$o){ ${CAMPOS} imagen } }`, {o:objeto}); ultimaVista = mirar.numero; mostrarVista(mirar); aviso(''); }
   catch(e){ aviso(e.message); }
@@ -862,6 +914,7 @@ function estadoMando(clase, texto){ pastilla($('mandoEstado'), clase, texto); }
 
 async function activarManual(si){
   if (si === manual) return;
+  if (si) videoLocal(false);
   manual = si; salida = {izq:0, der:0}; sinRespuesta = 0;
   $('mandoActivar').textContent = manual ? 'Soltar manual' : 'Activar manual';
   $('mandoActivar').classList.toggle('activo', manual);
@@ -949,7 +1002,9 @@ function cicloMando(){
   requestAnimationFrame(cicloMando);
 }
 window.addEventListener('gamepadconnected', () => aviso('Control conectado. Pulsa OPTIONS para manejar.'));
-document.addEventListener('visibilitychange', () => { if (document.hidden) activarManual(false); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden){ videoLocal(false); activarManual(false); }
+});
 requestAnimationFrame(cicloMando);
 
 function refrescarTodo(){ salud(); mision(); telemetria(); percepcion(); catalogo(); }

@@ -5,6 +5,7 @@
 #include <math.h>
 #include "EnlaceRobot.h"
 #include "GuardiaMarcha.h"
+#include "ControlRumbo.h"
 
 #if __has_include("RedLocal.h")
 #include "RedLocal.h"
@@ -34,6 +35,7 @@ constexpr uint32_t LIMITE_ENCODER_MS = 1500;
 const char *const FALLO_ENCODER[] = {"ENCODER_FL_SIN_PULSOS", "ENCODER_RL_SIN_PULSOS",
                                    "ENCODER_FR_SIN_PULSOS", "ENCODER_RR_SIN_PULSOS"};
 GuardiaMarcha guardia;
+ControlRumbo controlRumbo;
 int objetivo[4]{}, aplicado[4]{};
 int ultimoSentido[4]{};
 uint32_t sinPotenciaDesde[4]{};
@@ -85,6 +87,7 @@ float distanciaCM(const uint32_t *cuentas) {
 }
 
 void apagarSalidas() {
+  controlRumbo.reiniciar();
   digitalWrite(STBY, LOW);
   for (size_t i = 0; i < 4; ++i) {
     analogWrite(motores[i].pwm, 0);
@@ -113,14 +116,19 @@ void aplicarObjetivo(uint32_t ahora) {
         (aplicado[i] || ahora - sinPotenciaDesde[i] < 150)) inversion = true;
   }
   if (inversion) { apagarSalidas(); inicioPausa = ahora; pausaInversion = true; return; }
+  int salida[4];
+  controlRumbo.ajustar(objetivo, salida, moviendo);
   moviendo = false;
   for (size_t i = 0; i < 4; ++i) {
-    int v = objetivo[i];
-    const bool adelante = (v > 0) != motores[i].invertir;
+    const int v = salida[i];
     if (v != aplicado[i]) {
-      analogWrite(motores[i].pwm, 0);
-      digitalWrite(motores[i].in1, v ? (adelante ? HIGH : LOW) : LOW);
-      digitalWrite(motores[i].in2, v ? (adelante ? LOW : HIGH) : LOW);
+      // Ajustar el PWM en marcha no requiere cambiar la dirección del puente H.
+      if (!v || !aplicado[i] || (v > 0) != (aplicado[i] > 0)) {
+        const bool adelante = (v > 0) != motores[i].invertir;
+        analogWrite(motores[i].pwm, 0);
+        digitalWrite(motores[i].in1, v ? (adelante ? HIGH : LOW) : LOW);
+        digitalWrite(motores[i].in2, v ? (adelante ? LOW : HIGH) : LOW);
+      }
       analogWrite(motores[i].pwm, abs(v));
       if (v) ultimoSentido[i] = v > 0 ? 1 : -1;
       else sinPotenciaDesde[i] = ahora;
@@ -177,7 +185,10 @@ void actualizarIMU(uint32_t ahora) {
   ax = firmado16(datos) / 16384.0f;
   ay = firmado16(datos + 2) / 16384.0f;
   az = firmado16(datos + 4) / 16384.0f;
+  const float gx = firmado16(datos + 8) / 131.0f;
+  const float gy = firmado16(datos + 10) / 131.0f;
   gz = firmado16(datos + 12) / 131.0f;
+  controlRumbo.medir(ahora, ax, ay, az, gx, gy, gz, !moviendo);
   ultimaLecturaIMU = ahora;
 }
 
@@ -198,6 +209,7 @@ void procesarEnlace(const char *texto) {
   if (!corrida) { for (int &valor : objetivo) valor = 0; apagarSalidas(); return; }
   if (!imuValida || millis() - ultimaLecturaIMU > 250) { detener("MPU_SIN_DATOS"); return; }
   if (corrida != anterior) {
+    controlRumbo.reiniciar();
     copiarPulsos(iniciales);
     copiarPulsos(anteriores);
     for (uint32_t &t : ultimoPulso) t = millis();
