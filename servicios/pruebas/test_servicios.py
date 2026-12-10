@@ -148,7 +148,7 @@ class Accion(unittest.TestCase):
         # Lo que tapa el pasillo cae dentro de la caja de la botella: es ella, no se rodea.
         botella = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 535}))
         self.assertEqual(botella["accion"], "avanzar")
-        self.assertEqual(botella["distancia"], 532)
+        self.assertEqual(botella["distancia"], 535)
         pegada = decidir("botella", _vista([200, 0, 800, 900]), _lidar({-5: 900, 5: 260}))
         self.assertEqual(pegada["accion"], "parar")
         memoria = {"rumbo": 2.0, "distancia": 700, "pasos": 0}
@@ -161,14 +161,15 @@ class Accion(unittest.TestCase):
         self.assertEqual(pegado["accion"], "girar_derecha")
         self.assertEqual(pegado["memoria"]["barrido"]["ancho"], 3)
         self.assertNotIn("rumbo", pegado["memoria"])
-        # La tenia al frente, se salio de la foto a 17 cm: es llegada, no otra busqueda.
+        # Con la botella fuera de la foto, un eco a 17 cm no confirma llegada.
         cerca = decidir("botella", _vista(None), _lidar({0: 170}),
                         {"rumbo": 3.0, "distancia": 320, "pasos": 1})
-        self.assertEqual(cerca["accion"], "parar")
-        self.assertEqual(cerca["fuente"], "lidar+memoria")
-        # Se sale por el borde y el eco de delante ya esta a 20 cm: para, no sigue avanzando.
+        self.assertFalse(cerca.get("llegada_confirmada", False))
+        self.assertNotEqual(cerca["accion"], "avanzar")
+        # Una botella cortada al borde y un eco frontal no confirman el mismo objeto.
         al_borde = decidir("botella", _vista([960, 300, 1000, 700]), _lidar({0: 200}))
-        self.assertEqual(al_borde["accion"], "parar")
+        self.assertFalse(al_borde.get("llegada_confirmada", False))
+        self.assertNotEqual(al_borde["accion"], "avanzar")
         # De 1288 mm a 178 mm en un paso no es la misma botella: algo se cruzo, no se da por llegada.
         cruzado = decidir("botella", _vista(None), _lidar({5: 178}), {"rumbo": 1.0, "distancia": 1288, "pasos": 1})
         self.assertNotEqual(cruzado["accion"], "parar")
@@ -263,14 +264,18 @@ class Accion(unittest.TestCase):
         # Lo que tapa el pasillo cae dentro de la caja de la botella: es ella, no se rodea.
         botella = decidir("botella", _vista([440, 0, 560, 666]), _lidar({-5: 900, 5: 535}))
         self.assertEqual(botella["accion"], "avanzar")
-        self.assertEqual(botella["distancia"], 532)
+        self.assertEqual(botella["distancia"], 535)
         pegada = decidir("botella", _vista([200, 0, 800, 900]), _lidar({-5: 900, 5: 260}))
         self.assertEqual(pegada["accion"], "parar")
-        # Botella transparente que llena la foto de alto: el LiDAR no la ve y lo que tapa a 33 cm
-        # es ella o algo pegado a ella. Llego, no la rodea (antes giraba y la perdia).
+        self.assertTrue(pegada["llegada_confirmada"])
+        # La botella alta sigue lejos. El eco lateral pertenece a un obstaculo.
         alta = decidir("botella", _vista([351, 0, 620, 875]), _lidar({-25: 360, 5: 1800}))
-        self.assertEqual(alta["accion"], "parar")
-        self.assertNotIn("rodeo", alta["memoria"])
+        self.assertNotEqual(alta["accion"], "parar")
+        self.assertFalse(alta.get("llegada_confirmada", False))
+        # Una caja grande al pie de la imagen tampoco basta para dar por llegada una botella.
+        solo_camara = decidir("botella", _vista([380, 300, 620, 990]), _lidar())
+        self.assertEqual(solo_camara["accion"], "avanzar")
+        self.assertFalse(solo_camara.get("llegada_confirmada", False))
         # Tras el rodeo la camara no la ve: no vuelve con un giro grande, barre con el paso minimo.
         self.assertEqual(vuelve["accion"], "girar_izquierda")
         self.assertEqual(vuelve["fuente"], "fino")

@@ -27,12 +27,7 @@ TOLERANCIA_GRADOS = 12.0
 GIRO_MIN_GRADOS = 17.0
 MARGEN_LLEGADA = 130      # mm sobre el radio: para antes de los radio+80 donde frena el firmware
 CERCA_SIN_CAMARA = 450    # mm: mas cerca la camara ya tendria que ver el objeto
-# Caja alta (de arriba casi hasta abajo de la foto): el objetivo ya esta cerca. La botella
-# transparente casi no devuelve eco al LiDAR, asi que lo que tapa el pasillo a menos de
-# TAPA_CERCA_MM es ella (o algo pegado a ella) y no se rodea; hasta LLEGADA_CAJA_ALTA se da por llegada.
-CAJA_ALTA = 750
-TAPA_CERCA_MM = 500
-LLEGADA_CAJA_ALTA = 150
+OBJETIVOS_CON_ECO = {"botella", "gaseosa", "envase", "bottle"}
 HOLGURA_GIRO = 60         # mm: con algo mas cerca, en el frente o un costado, no se pivota
 ANCHO_TIPICO_MM = 120     # ancho real supuesto para casar la caja con un eco
 GRADOS_POR_SEGUNDO = 110.0
@@ -220,6 +215,10 @@ def _cm(mm):
     return max(1, int(round(float(mm) / 10.0)))
 
 
+def _llegada_confirmada(motivo, rumbo, distancia, fuente):
+    return dict(_resultado("parar", motivo, rumbo, distancia, fuente), llegada_confirmada=True)
+
+
 def _lado(rumbo):
     return "izquierda" if rumbo > 0 else "derecha"
 
@@ -314,12 +313,7 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         if _caja_llena(caja):
             return _resultado("retroceder", "La caja llena la foto; retrocedo y miro otra vez",
                               rumbo, distancia, fuente, 0.4, nueva)
-        frente = distancia_en(celdas, 0.0, 12)
         if corte:
-            # Ya esta a unos centimetros y se sale de la foto: es llegada, no otro avance.
-            if frente and radio <= frente <= llegada + 80:
-                return _resultado("parar", "Llegue: %s se sale de la foto a %d cm" % (destino, _cm(frente)),
-                                  rumbo, frente, fuente)
             hacia = rumbo if abs(rumbo) >= 5 else (GIRO_MIN_GRADOS if corte == "izquierda" else -GIRO_MIN_GRADOS)
             accion, segundos, girado = _giro_vista(hacia)
             firmado = girado if hacia > 0 else -girado
@@ -330,12 +324,12 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
                               firmado, distancia, nombre_fuente, segundos, nueva)
         if abs(rumbo) <= GIRO_MIN_GRADOS:
             if distancia and distancia <= llegada:
-                return _resultado("parar", "Llegue: %s al frente a %d cm" % (destino, _cm(distancia)),
-                                  rumbo, distancia, fuente)
-            if _cerca_por_camara(caja):
-                # Objeto bajo: el LiDAR puede estar midiendo la pared de atras.
-                return _resultado("parar", "Llegue: %s ocupa el frente de la foto" % destino,
-                                  rumbo, 0, "camara")
+                return _llegada_confirmada("Llegue: %s al frente a %d cm" % (destino, _cm(distancia)),
+                                           rumbo, distancia, fuente)
+            if destino not in OBJETIVOS_CON_ECO and _cerca_por_camara(caja):
+                # Objetos bajos, como una pelota, pueden quedar por debajo del haz.
+                return _llegada_confirmada("Llegue: %s ocupa el frente de la foto" % destino,
+                                           rumbo, 0, "camara")
             texto = "%s al frente%s" % (destino, ", a %d cm" % _cm(distancia) if distancia else "")
             orden = _resultado("avanzar", "Objetivo confirmado: " + texto, rumbo, distancia, fuente, memoria=nueva)
             # Descentrada: un avance largo la empuja fuera de la foto. El paso es corto y se vuelve a centrar.
@@ -360,15 +354,12 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         distancia_objetivo = distancia if sigue_ahi else esperada
         nueva = {"rumbo": rumbo, "distancia": distancia_objetivo, "pasos": memoria["pasos"] + 1}
         if abs(rumbo) <= GIRO_MIN_GRADOS:
-            # Ya la tenia al frente y se salio de la foto al acercarse. El eco sigue ahi: es llegada.
+            # Si se perdio de vista, el eco cercano solo sirve para evitar contacto.
             # Sin distancia previa, sigue_ahi es falso: un eco nuevo no se toma como la botella.
             venia_cerca = esperada <= CERCA_SIN_CAMARA
             if sigue_ahi and venia_cerca and distancia < radio:
                 return _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % distancia,
                                   rumbo, distancia, "lidar+memoria", 0.45, nueva)
-            if sigue_ahi and venia_cerca and distancia <= llegada + 80:
-                return _resultado("parar", "Llegue: %s quedo a %d cm y salio de la foto" % (destino, _cm(distancia)),
-                                  rumbo, distancia, "lidar+memoria", memoria=nueva)
         fino = _barrido_fino(destino, memoria)
         if fino:
             return fino
@@ -555,28 +546,26 @@ def _girada(memoria, grados):
 
 
 def _tapa_es_objetivo(celdas, radio, vision, decision, campo):
-    """(distancia hacia adelante de lo que tapa el pasillo, solo_camara). La distancia es 0 si lo que
-    tapa no es el objetivo. solo_camara: ningun eco cae en la caja, pero la caja alta dice que esta cerca. Una botella es mas angosta que el ancho
-    tipico y el eco que cuadra con la caja puede ser uno de atras."""
+    """Devuelve la distancia radial del eco que tapa el pasillo si coincide con el objetivo."""
     caja = vision.get("caja") if isinstance(vision, dict) else None
     rumbo = decision.get("rumbo")
     if not isinstance(caja, list) or len(caja) != 4 or not isinstance(rumbo, (int, float)):
-        return 0, False
+        return 0
     cerca, _lado = obstaculo_en_pasillo(celdas, radio, BLOQUEO_MM)
     if not cerca:
-        return 0, False
-    semiancho = ancho_de(caja, campo) / 2 + 4
-    for angulo, d in celdas:
-        if d < ECO_PROPIO or _diferencia(angulo, rumbo) > semiancho:
+        return 0
+    ancho = ancho_de(caja, campo)
+    semiancho = ancho / 2 + 4
+    esperada = _esperada(ancho)
+    for angulo, distancia in celdas:
+        if distancia < ECO_PROPIO or _diferencia(angulo, rumbo) > semiancho:
             continue
-        if abs(d * math.cos(math.radians(angulo)) - cerca) <= 100:
-            # La pata de delante no es la botella: la caja, por su tamano, dice que esta mas lejos.
-            if not _cuadra(cerca, _esperada(ancho_de(caja, campo))):
-                return 0, False
-            return cerca, False
-    if caja[3] - caja[1] >= CAJA_ALTA and cerca <= TAPA_CERCA_MM:
-        return cerca, True
-    return 0, False
+        radianes = math.radians(angulo)
+        if (int(distancia * math.cos(radianes)) == cerca
+                and abs(distancia * math.sin(radianes)) <= radio + PASILLO_EXTRA
+                and _cuadra(distancia, esperada)):
+            return distancia
+    return 0
 
 
 def _rodeo(destino, decision, rodeo, celdas, radio, corta=None):
@@ -633,17 +622,17 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
             recuerdo["memoria"] = decision.get("memoria")
             decision = recuerdo
     rodeo = previa.get("rodeo") if isinstance(previa.get("rodeo"), dict) else None
-    tapa, solo_camara = 0, False
+    tapa = 0
     if decision["accion"] == "avanzar" and str(decision.get("fuente", "")).startswith("camara"):
-        tapa, solo_camara = _tapa_es_objetivo(celdas, radio, vision, decision, campo)
+        tapa = _tapa_es_objetivo(celdas, radio, vision, decision, campo)
     if tapa:
         rodeo = None
         if tapa < radio:
             decision = _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % tapa,
                                   decision.get("rumbo"), tapa, decision.get("fuente"), 0.45, decision.get("memoria"))
-        elif tapa <= radio + MARGEN_LLEGADA + (LLEGADA_CAJA_ALTA if solo_camara else 0):
-            decision = _resultado("parar", "Llegue: %s al frente a %d cm" % (destino, _cm(tapa)),
-                                  decision.get("rumbo"), tapa, decision.get("fuente"), memoria=decision.get("memoria"))
+        elif tapa <= radio + MARGEN_LLEGADA:
+            decision = _llegada_confirmada("Llegue: %s al frente a %d cm" % (destino, _cm(tapa)),
+                                           decision.get("rumbo"), tapa, "camara+lidar")
         else:
             decision = dict(decision, distancia=tapa,
                             motivo="Objetivo confirmado: %s al frente, a %d cm" % (destino, _cm(tapa)))

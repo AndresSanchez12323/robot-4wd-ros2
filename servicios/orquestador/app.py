@@ -415,6 +415,7 @@ def _recorrer(texto, fin):
         caja_previa = None
         meta_fija = False
         giro_hecho = 0.0
+        llegada_previa = False
         for _paso in range(PASOS):
             if detener.is_set():
                 break
@@ -455,6 +456,20 @@ def _recorrer(texto, fin):
             if isinstance(memoria, dict) and isinstance(memoria.get("entorno"), dict):
                 entorno = memoria["entorno"]
             _percepcion(nombre, foto, vision, lidar, decision)
+            if detener.is_set():
+                break
+            if decision["accion"] == "parar":
+                _parar_robot()
+                if decision.get("llegada_confirmada") is not True:
+                    _publicar(estado="detenida", accion="parar", detalle=decision.get("motivo", "Llegada sin confirmar"))
+                    return
+                if llegada_previa and seguidas >= 2:
+                    _publicar(accion="parar", detalle=decision["motivo"])
+                    break
+                llegada_previa = True
+                _publicar(accion="parar", detalle="Verificando llegada a " + nombre)
+                continue
+            llegada_previa = False
             if esperar_otra_foto(decision["accion"], decision.get("fuente"), seguidas, meta_fija):
                 if isinstance(memoria, dict) and isinstance(memoria_antes, dict):
                     entorno_nuevo = memoria.get("entorno")
@@ -471,7 +486,7 @@ def _recorrer(texto, fin):
             accion, sentido, pasos_sin_ver = seguir_busqueda(
                 decision["accion"], sentido, bool(lidar.get("frente_libre")), pasos_sin_ver)
             _publicar(accion=accion, detalle=decision.get("motivo", nombre))
-            if accion == "parar" or detener.is_set():
+            if detener.is_set():
                 _parar_robot()
                 break
             orden = {"accion": accion}
