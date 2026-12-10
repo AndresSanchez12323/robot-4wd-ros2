@@ -26,9 +26,9 @@ class ControlRumbo {
     if (!activo || !referencia || intervalo == 0 || intervalo > 150) return;
     float medida = gx * arribaX + gy * arribaY + gz * arribaZ - sesgo;
     if (fabsf(medida) < 0.7f) medida = 0;
-    velocidad += 0.35f * (medida - velocidad);
+    velocidad += 0.45f * (medida - velocidad);
     // Limita la corrección acumulada cuando una rueda patina o encuentra resistencia.
-    angulo = limitar(angulo + velocidad * (intervalo / 1000.0f), -20.0f, 20.0f);
+    angulo = limitar(angulo + medida * (intervalo / 1000.0f), -20.0f, 20.0f);
   }
 
   void reiniciar() {
@@ -37,17 +37,23 @@ class ControlRumbo {
     angulo = 0;
   }
 
+  float desvio() const { return angulo; }
+  float tasa() const { return velocidad; }
+
   void ajustar(const int (&orden)[4], int (&salida)[4], bool moviendo) {
     for (int i = 0; i < 4; ++i) salida[i] = orden[i];
     const int pwm = orden[0];
-    if (!moviendo || pwm < 60 || orden[1] != pwm || orden[2] != pwm || orden[3] != pwm) {
+    if (!referencia || pwm < 60 || orden[1] != pwm || orden[2] != pwm || orden[3] != pwm) {
       reiniciar();
       return;
     }
+    if (!moviendo) reiniciar();
     activo = true;
-    const float limite = fminf(40.0f, 0.30f * pwm);
+    const float limite = fminf(55.0f, 0.40f * pwm);
+    // La prueba corta mejoró con 140/115. El MPU corrige por encima o por debajo de esa base.
+    const float trimDerecha = pwm * (25.0f / 140.0f);
     const int correccion = static_cast<int>(roundf(limitar(
-        2.0f * angulo + 0.8f * velocidad, -limite, limite)));
+        trimDerecha + 4.0f * angulo + 1.4f * velocidad, -limite, limite)));
     // Giro hacia la izquierda: reduce la derecha. Giro hacia la derecha: reduce la izquierda.
     if (correccion > 0) salida[2] = salida[3] = pwm - correccion;
     if (correccion < 0) salida[0] = salida[1] = pwm + correccion;

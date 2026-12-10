@@ -63,21 +63,26 @@ int main() {
   rumbo.ajustar(avance, salidaCorregida, true);
   rumbo.medir(150, 0, 0, -1, 0, 0, -0.4f, false);
   rumbo.ajustar(avance, salidaCorregida, true);
-  for (int pwm : salidaCorregida) assert(pwm == 140);  // Compensacion del sesgo.
+  assert(salidaCorregida[0] == 140 && salidaCorregida[1] == 140);
+  assert(salidaCorregida[2] == 115 && salidaCorregida[3] == 115);  // Base sin deriva del MPU.
   for (uint32_t t = 200; t <= 400; t += 50) rumbo.medir(t, 0, 0, -1, 0, 0, -35, false);
   rumbo.ajustar(avance, salidaCorregida, true);
   assert(salidaCorregida[0] == 140 && salidaCorregida[1] == 140);
-  assert(salidaCorregida[2] == salidaCorregida[3] && salidaCorregida[2] < 140 && salidaCorregida[2] >= 100);
+  assert(salidaCorregida[2] == salidaCorregida[3] && salidaCorregida[2] < 115 && salidaCorregida[2] >= 85);
   rumbo.ajustar(giro, salidaCorregida, true);
   for (int i = 0; i < 4; ++i) assert(salidaCorregida[i] == giro[i]);
   rumbo.ajustar(avance, salidaCorregida, true);
   for (uint32_t t = 450; t <= 650; t += 50) rumbo.medir(t, 0, 0, -1, 0, 0, 35, false);
   rumbo.ajustar(avance, salidaCorregida, true);
   assert(salidaCorregida[2] == 140 && salidaCorregida[3] == 140);
-  assert(salidaCorregida[0] == salidaCorregida[1] && salidaCorregida[0] < 140 && salidaCorregida[0] >= 100);
+  assert(salidaCorregida[0] == salidaCorregida[1] && salidaCorregida[0] < 140 && salidaCorregida[0] >= 85);
   rumbo.ajustar(frenado, salidaCorregida, false);
   for (int pwm : salidaCorregida) assert(pwm == 0);
   rumbo.ajustar(avance, salidaCorregida, true);
-  for (int pwm : salidaCorregida) assert(pwm == 140);
+  assert(salidaCorregida[0] == 140 && salidaCorregida[1] == 140);
+  assert(salidaCorregida[2] == 115 && salidaCorregida[3] == 115);
+  const int direccionManual[4] = {140, 140, 105, 105};
+  rumbo.ajustar(direccionManual, salidaCorregida, true);
+  for (int i = 0; i < 4; ++i) assert(salidaCorregida[i] == direccionManual[i]);
   std::cout<<"OK: salidas de cuatro motores, inversion, pausa no bloqueante, STOP, UART tardia, encoders y MPU\n";
 }

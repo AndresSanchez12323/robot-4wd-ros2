@@ -177,7 +177,7 @@ int16_t firmado16(const uint8_t *p) {
 }
 
 void actualizarIMU(uint32_t ahora) {
-  if (ahora - ultimoIntentoIMU < 50) return;
+  if (ahora - ultimoIntentoIMU < 25) return;
   ultimoIntentoIMU = ahora;
   uint8_t datos[14];
   imuValida = direccionMPU && leerRegistros(direccionMPU, 0x3B, datos, sizeof(datos));
@@ -334,12 +334,13 @@ void loop() {
     ultimoReporte = ahora;
     char mensaje[300];
     snprintf(mensaje, sizeof(mensaje),
-      "A1 %lu %lu %lu %u %u %.1f %s | %lu %lu %lu %lu %.3f %.3f %.3f %.2f",
+      "A1 %lu %lu %lu %u %u %.1f %s | %lu %lu %lu %lu %.3f %.3f %.3f %.2f | R1 %d %d %d %d %.2f %.2f",
       (unsigned long)guardia.sesion, (unsigned long)guardia.corrida, (unsigned long)guardia.bloqueada,
       moviendo, imuValida, distanciaCM(cuentas), motivo,
       (unsigned long)(cuentas[0] - iniciales[0]), (unsigned long)(cuentas[1] - iniciales[1]),
       (unsigned long)(cuentas[2] - iniciales[2]), (unsigned long)(cuentas[3] - iniciales[3]),
-      ax, ay, az, gz);
+      ax, ay, az, gz, aplicado[0], aplicado[1], aplicado[2], aplicado[3],
+      controlRumbo.desvio(), controlRumbo.tasa());
     enviarRobot(enlace, mensaje);
     Serial.println(mensaje);
   }
