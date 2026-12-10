@@ -435,6 +435,8 @@ bool iniciarCamara() {
     if (sensor) {
       // Brillo 1, el de antes de los ensayos de esta noche. El 2 dejaba un velo gris
       // y el 0, con mas ganancia, dejo la foto casi negra. La exposicion sigue en automatico.
+      // La OV5640 de este montaje entrega el eje horizontal invertido.
+      sensor->set_hmirror(sensor, !sensor->status.hmirror);
       sensor->set_brightness(sensor, 1);
       sensor->set_whitebal(sensor, 1);
       sensor->set_awb_gain(sensor, 1);

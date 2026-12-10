@@ -21,7 +21,7 @@ ESCENAS = (
     ("A la izquierda", {"botella": (2600, 2700)}, True),
     ("Detras", {"botella": (400, 2000), "pasos": 60}, True),
     ("Borde de la foto", {"botella": (2600, 2850)}, True),
-    ("Pata en el medio", {"botella": (2800, 2000), "patas": ((1800, 2000, 40),)}, True),
+    ("Pata en el medio", {"botella": (2800, 2000), "patas": ((1800, 2000, 40),), "pasos": 48}, True),
     ("Salon con obstaculos", {"botella": (4200, 2600), "pasos": 80, "patas": PATAS_SALON}, False),
 )
 

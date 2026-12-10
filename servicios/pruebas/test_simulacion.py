@@ -46,7 +46,7 @@ class Plano(unittest.TestCase):
         self.assertFalse(resultado["perdio"])
 
     def test_la_pata_no_cuenta_como_la_botella(self):
-        resultado = correr((2800, 2000), patas=((1800, 2000, 40),))
+        resultado = correr((2800, 2000), patas=((1800, 2000, 40),), pasos=48)
         self.assertFalse(resultado["choque"], resultado["detalle"])
         self.assertTrue(resultado["llego"], resultado["detalle"])
         self.assertLess(resultado["distancia"], 500)

@@ -163,7 +163,7 @@ class Mundo:
                 magnitud, signo = segundos * 110.0, (1 if accion == "girar_izquierda" else -1)
             if decision.get("giro_visual"):
                 # Giro corto: aproximación de coasting con PWM reducido y reporte más rápido.
-                giro = topes_orden(accion, decision)["grados"] + 4
+                giro = topes_orden(accion, decision)["grados"] + 8
             else:
                 giro = _giro_real(magnitud, segundos)
             self.th = _normal(self.th + signo * giro)

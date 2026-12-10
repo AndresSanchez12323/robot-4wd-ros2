@@ -144,7 +144,8 @@ def topes_orden(accion, decision):
         if type(rumbo) in (int, float) and rumbo:
             grados = min(grados, abs(float(rumbo)))
         if decision.get("giro_visual") is True:
-            return {"grados": max(4, min(12, round(grados) - 4)), "ms": 750}
+            # El giro observado siguió varios grados tras el corte del PWM.
+            return {"grados": 4, "ms": 650}
         grados = max(1, min(360, int(round(grados)) - INERCIA_GRADOS))
         return {"grados": grados, "ms": int(segundos * 1800 + ARRANQUE_MS + 300)}
     if accion in ("avanzar", "retroceder"):

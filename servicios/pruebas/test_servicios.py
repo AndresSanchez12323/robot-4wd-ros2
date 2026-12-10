@@ -135,7 +135,7 @@ class Accion(unittest.TestCase):
                              ([580, 400, 750, 700], "girar_derecha")):
             paso = decidir("gaseosa", _vista(caja), _lidar({5: 900}))
             self.assertEqual(paso["accion"], accion)
-            self.assertEqual(topes_orden(accion, paso), {"grados": 6, "ms": 750})
+            self.assertEqual(topes_orden(accion, paso), {"grados": 4, "ms": 650})
         # Sin objetivo y sin memoria: no avanza a ciegas, gira para revisar otra parte.
         busca = decidir("bolsa", _vista(None), _lidar())
         self.assertEqual(busca["accion"], "girar_izquierda")
