@@ -353,14 +353,16 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
         rumbo = float(memoria["rumbo"])
         esperada = memoria.get("distancia") if isinstance(memoria.get("distancia"), int) else 0
         distancia = distancia_en(celdas, rumbo, 12)
-        nueva = {"rumbo": rumbo, "distancia": distancia or esperada, "pasos": memoria["pasos"] + 1}
-        # El eco es el mismo objeto solo si cuadra con lo que el carro alcanzo a avanzar:
-        # de 1288 mm no se pasa a 178 mm en un paso; eso es otra cosa que se cruzo.
-        sigue_ahi = bool(distancia) and (not esperada or
-                                         esperada - ACERCAMIENTO_MAX_MM <= distancia <= esperada * 1.3 + 100)
+        # El eco requiere una distancia previa del objetivo y un cambio compatible con el avance.
+        # Si falta esa referencia, un eco en ese rumbo puede ser una persona, una silla o una pared.
+        sigue_ahi = bool(distancia and esperada and
+                         esperada - ACERCAMIENTO_MAX_MM <= distancia <= esperada * 1.3 + 100)
+        distancia_objetivo = distancia if sigue_ahi else esperada
+        nueva = {"rumbo": rumbo, "distancia": distancia_objetivo, "pasos": memoria["pasos"] + 1}
         if abs(rumbo) <= GIRO_MIN_GRADOS:
             # Ya la tenia al frente y se salio de la foto al acercarse. El eco sigue ahi: es llegada.
-            venia_cerca = not esperada or esperada <= CERCA_SIN_CAMARA
+            # Sin distancia previa, sigue_ahi es falso: un eco nuevo no se toma como la botella.
+            venia_cerca = esperada <= CERCA_SIN_CAMARA
             if sigue_ahi and venia_cerca and distancia < radio:
                 return _resultado("retroceder", "Contacto a %d mm, menos que el radio; retrocedo" % distancia,
                                   rumbo, distancia, "lidar+memoria", 0.45, nueva)
