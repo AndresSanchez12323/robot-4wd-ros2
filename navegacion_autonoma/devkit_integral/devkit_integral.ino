@@ -330,7 +330,7 @@ void loop() {
       break;
     }
   }
-  if (ahora - ultimoReporte >= 200) {
+  if (ahora - ultimoReporte >= (guardia.corrida ? 50u : 200u)) {
     ultimoReporte = ahora;
     char mensaje[300];
     snprintf(mensaje, sizeof(mensaje),

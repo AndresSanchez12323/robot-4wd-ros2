@@ -22,6 +22,7 @@ class Navegacion {
   static constexpr float ABIERTO_MM = 8000.0f;
   static constexpr int PWM = 140;       // de 255; mas torque en recta y pivote
   static constexpr int PWM_RETRO = 120;
+  static constexpr int PWM_GIRO_CORTO = 115;
   static constexpr uint32_t MANUAL_MS = 400; // sin una orden nueva del mando en este tiempo, para
   enum Fase {
     PARADO, RECTO, PAUSA_GIRO, IZQUIERDA, DERECHA, RETROCESO,
@@ -64,6 +65,7 @@ class Navegacion {
     if (codigo < 2 || codigo > 5) return false;
     directa = true;
     limiteGrados = grados; limiteMs = ms;
+    const int giroPWM = pwmGiroDirecto();
     libres = 0; retroHecho = false; yawManiobra = 0;
     inicioFase = ahora; ultimoBarrido = UINT32_MAX;
     if (codigo == 2) {
@@ -73,10 +75,10 @@ class Navegacion {
       fase = RECTO; izquierda = derecha = -PWM_RETRO; orden = "retroceder";
       motivo = "Retrocediendo para no chocar";
     } else if (codigo == 3) {
-      sentido = 1; fase = IZQUIERDA; izquierda = -PWM; derecha = PWM;
+      sentido = 1; fase = IZQUIERDA; izquierda = -giroPWM; derecha = giroPWM;
       orden = "girar_izquierda"; motivo = "Girando a la izquierda hacia el objetivo";
     } else {
-      sentido = -1; fase = DERECHA; izquierda = PWM; derecha = -PWM;
+      sentido = -1; fase = DERECHA; izquierda = giroPWM; derecha = -giroPWM;
       orden = "girar_derecha"; motivo = "Girando a la derecha hacia el objetivo";
     }
     return true;
@@ -93,6 +95,10 @@ class Navegacion {
     izquierda = izq; derecha = der;
     motivo = (izq || der) ? "Mando manual" : "Mando manual en pausa";
     return true;
+  }
+
+  int pwmGiroDirecto() const {
+    return limiteGrados >= 4.0f && limiteGrados <= 12.0f ? PWM_GIRO_CORTO : PWM;
   }
 
   static uint16_t medida(const uint16_t *mapa, int i) {
@@ -261,7 +267,7 @@ class Navegacion {
       if (fase == RECTO) {
         izquierda = derecha = PWM; motivo = "Acercandose al objetivo";
       } else if (fase == IZQUIERDA || fase == DERECHA) {
-        izquierda = -PWM * sentido; derecha = PWM * sentido;
+        izquierda = -pwmGiroDirecto() * sentido; derecha = pwmGiroDirecto() * sentido;
         motivo = sentido > 0 ? "Girando a la izquierda hacia el objetivo"
                              : "Girando a la derecha hacia el objetivo";
       }

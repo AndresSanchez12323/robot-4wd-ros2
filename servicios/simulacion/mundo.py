@@ -6,6 +6,8 @@ la marca: asi se prueba el recorrido, no si Qwen la reconoceria en el salon.
 
 import math
 
+from orquestador.logica import topes_orden
+
 CAMPO = 60.0
 RADIO = 150
 RADIO_BOTELLA = 40
@@ -159,7 +161,12 @@ class Mundo:
                 magnitud, signo = abs(rumbo), (1 if rumbo > 0 else -1)
             else:
                 magnitud, signo = segundos * 110.0, (1 if accion == "girar_izquierda" else -1)
-            self.th = _normal(self.th + signo * _giro_real(magnitud, segundos))
+            if decision.get("giro_visual"):
+                # Giro corto: aproximación de coasting con PWM reducido y reporte más rápido.
+                giro = topes_orden(accion, decision)["grados"] + 4
+            else:
+                giro = _giro_real(magnitud, segundos)
+            self.th = _normal(self.th + signo * giro)
             return
         if accion == "retroceder":
             paso = -min(300.0 * 0.7 * segundos, self._holgura_atras())

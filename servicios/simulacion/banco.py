@@ -49,7 +49,7 @@ def revisar(nombre, resultado, debe_llegar):
         if accion == "parar" and paso["distancia"] > LLEGADA_MAX:
             fallos.append("paso %d dice llegada a %d mm de la botella" % (i, paso["distancia"]))
         fuente = str(paso.get("fuente") or "")
-        if fuente.startswith("camara") and accion.startswith("girar") and paso.get("grados") != 1:
+        if fuente.startswith("camara") and accion.startswith("girar") and paso.get("grados") not in range(4, 13):
             fallos.append("paso %d gira la botella a la vista con tope %s" % (i, paso.get("grados")))
         if accion == "avanzar" and paso.get("chocar"):
             cortados += 1

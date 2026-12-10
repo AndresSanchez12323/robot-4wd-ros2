@@ -130,14 +130,27 @@ class Accion(unittest.TestCase):
         self.assertEqual(decidir("botella", _vista([0, 0, 1000, 980]), _lidar({5: 200}))["accion"], "retroceder")
         # Girar con algo a 160 mm barre la esquina: primero retrocede.
         self.assertEqual(decidir("bolsa", _vista(None), _lidar({20: 160}))["accion"], "retroceder")
-        # Un desvio menor al pulso minimo no gira: ese giro se pasaria del objetivo.
-        self.assertEqual(decidir("gaseosa", _vista([250, 400, 420, 700]), _lidar({5: 900}))["accion"], "avanzar")
+        # Se corrige antes de avanzar hasta que la botella se salga de la imagen.
+        for caja, accion in (([250, 400, 420, 700], "girar_izquierda"),
+                             ([580, 400, 750, 700], "girar_derecha")):
+            paso = decidir("gaseosa", _vista(caja), _lidar({5: 900}))
+            self.assertEqual(paso["accion"], accion)
+            self.assertEqual(topes_orden(accion, paso), {"grados": 6, "ms": 750})
         # Sin objetivo y sin memoria: no avanza a ciegas, gira para revisar otra parte.
         busca = decidir("bolsa", _vista(None), _lidar())
         self.assertEqual(busca["accion"], "girar_izquierda")
         self.assertEqual(busca["fuente"], "barrido")
         # LiDAR caido: para.
         self.assertEqual(decidir("bolsa", _vista(None), {"falla": True})["accion"], "parar")
+
+    def test_botella_cercana_con_pared_detras(self):
+        vista = _vista([385, 0, 605, 900])
+        decision = decidir("botella", vista, _lidar({0: 265, 5: 620, -5: 625}))
+        self.assertTrue(decision["llegada_confirmada"])
+        self.assertEqual(decision["distancia"], 265)
+        sin_eco = decidir("botella", vista, _lidar({0: 625, 5: 620, -5: 625}))
+        self.assertFalse(sin_eco.get("llegada_confirmada"))
+        self.assertEqual(sin_eco["segundos"], 0.24)
 
     def test_el_lidar_sigue_al_objeto_cuando_la_camara_lo_pierde(self):
         # Si la camara ve el objetivo, el rodeo en curso se deja: antes giraba lejos de la botella pegada.

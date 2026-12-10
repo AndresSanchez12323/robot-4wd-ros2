@@ -25,6 +25,7 @@ ECO_PROPIO = 80
 TOLERANCIA_GRADOS = 12.0
 # El giro mas corto dura 0,15 s (~17 grados). Por debajo de eso el carro se pasa del objetivo.
 GIRO_MIN_GRADOS = 17.0
+ALINEACION_BOTELLA = 8.0
 MARGEN_LLEGADA = 130      # mm sobre el radio: para antes de los radio+80 donde frena el firmware
 CERCA_SIN_CAMARA = 450    # mm: mas cerca la camara ya tendria que ver el objeto
 OBJETIVOS_CON_ECO = {"botella", "gaseosa", "envase", "bottle"}
@@ -298,12 +299,20 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
     visible = vision["visible"] and isinstance(caja, list) and len(caja) == 4
 
     if visible:
+        es_botella = destino in OBJETIVOS_CON_ECO
         corte = _corte(caja)
         if corte:
             rumbo, por = _rumbo_cortado(caja, corte, objetos, campo)
         else:
             rumbo, por = rumbo_de(caja, campo), ""
         distancia = distancia_que_cuadra(celdas, rumbo, ancho_de(caja, campo) / 2 + 4, ancho_de(caja, campo))
+        # Una botella angosta puede devolver un eco cerca con la pared mucho más lejos.
+        # Solo se prioriza ese eco dentro de la caja y con tamaño visual compatible.
+        if es_botella and not corte and caja[3] - caja[1] >= 550:
+            angular = ancho_de(caja, campo)
+            cercano = distancia_en(celdas, rumbo, angular / 2 + 2)
+            if radio <= cercano <= llegada and _cuadra(cercano, _esperada(angular) * 0.55):
+                distancia = cercano
         fuente = "camara+lidar" if distancia else "camara"
         nueva = {"rumbo": rumbo, "distancia": distancia, "pasos": 0}
         proxima = distancia_en(celdas, rumbo, ancho_de(caja, campo) / 2 + 4)
@@ -320,9 +329,13 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
             nueva["rumbo"] = round((rumbo or hacia) - firmado, 1)
             detalle = "el LiDAR lo sigue fuera de cuadro" if por == "lidar" else "giro hacia ese borde"
             nombre_fuente = "camara+lidar+borde" if por == "lidar" else fuente + "+borde"
-            return _resultado(accion, "%s sale cortado a la %s; un paso para que siga en la foto" % (destino, corte),
+            paso = _resultado(accion, "%s sale cortado a la %s; un paso para que siga en la foto" % (destino, corte),
                               firmado, distancia, nombre_fuente, segundos, nueva)
-        if abs(rumbo) <= GIRO_MIN_GRADOS:
+            if es_botella:
+                paso["giro_visual"] = True
+            return paso
+        limite = ALINEACION_BOTELLA if es_botella else GIRO_MIN_GRADOS
+        if abs(rumbo) <= limite or (es_botella and distancia and distancia <= llegada and abs(rumbo) <= GIRO_MIN_GRADOS):
             if distancia and distancia <= llegada:
                 return _llegada_confirmada("Llegue: %s al frente a %d cm" % (destino, _cm(distancia)),
                                            rumbo, distancia, fuente)
@@ -333,14 +346,19 @@ def _decidir_base(destino, vision, lidar, memoria=None, campo=60.0):
             texto = "%s al frente%s" % (destino, ", a %d cm" % _cm(distancia) if distancia else "")
             orden = _resultado("avanzar", "Objetivo confirmado: " + texto, rumbo, distancia, fuente, memoria=nueva)
             # Descentrada: un avance largo la empuja fuera de la foto. El paso es corto y se vuelve a centrar.
-            if abs(rumbo) > 8:
+            if es_botella and (abs(rumbo) >= 4 or caja[3] - caja[1] >= 480):
+                orden["segundos"] = 0.24
+            elif abs(rumbo) > 8:
                 orden["segundos"] = 0.35
             return orden
         accion, segundos, girado = _giro_vista(rumbo)
         firmado = girado if rumbo > 0 else -girado
         nueva["rumbo"] = round(rumbo - firmado, 1)
-        return _resultado(accion, "Objetivo a la %s (%.0f grados); giro un paso" % (_lado(rumbo), abs(rumbo)),
+        paso = _resultado(accion, "Objetivo a la %s (%.0f grados); giro un paso" % (_lado(rumbo), abs(rumbo)),
                           firmado, distancia, fuente, segundos, nueva)
+        if es_botella:
+            paso["giro_visual"] = True
+        return paso
 
     if isinstance(memoria, dict) and isinstance(memoria.get("rumbo"), (int, float)) \
             and isinstance(memoria.get("pasos"), int) and memoria["pasos"] < PASOS_MEMORIA:
@@ -636,7 +654,8 @@ def decidir(destino, vision, lidar, memoria=None, campo=60.0):
         else:
             decision = dict(decision, distancia=tapa,
                             motivo="Objetivo confirmado: %s al frente, a %d cm" % (destino, _cm(tapa)))
-            decision.pop("segundos", None)
+            if destino not in OBJETIVOS_CON_ECO:
+                decision.pop("segundos", None)
     elif str(decision.get("fuente", "")).startswith("camara") or decision["accion"] == "parar":
         # La camara ve el objetivo. Si hay un eco que cuadra con la caja, es el y no se rodea.
         # Si el pasillo esta tapado por un eco que no cuadra, es otra cosa: se rodea.

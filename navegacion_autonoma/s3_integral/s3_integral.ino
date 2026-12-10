@@ -612,7 +612,7 @@ void loop() {
       !sensor ? "Esperando barridos validos del LiDAR" : !devkit ? "Esperando DevKit con firmware autonomo V1" :
       !devkitIMU ? "MPU sin datos" : !operador ? "Esperando navegador" :
       obstaculo ? obstaculo : navegacion.motivo);
-  if (ahora - ultimoLatido >= 100) {
+  if (ahora - ultimoLatido >= (navegacion.activa() ? 40u : 100u)) {
     ultimoLatido = ahora;
     char mensaje[140];
     snprintf(mensaje, sizeof(mensaje), "V1 %lu %lu %lu %d %d %d %d",
