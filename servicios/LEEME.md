@@ -2,26 +2,31 @@
 
 El carro usa el firmware 1.7 (1.6 sirve para las misiones, no para el mando PS4). Estos programas deciden a dónde ir. Cada uno vive en su contenedor. La página y las consultas entran solo por el gateway GraphQL. Si uno no responde, la consulta falla y el carro no se mueve.
 
-La prueba se hace en el Victus de Edwin, porque ahí Docker puede ver la NVIDIA. El LLM no corre en el Victus: se publica con `compose.nube.yaml` en un servidor y el Victus lo llama por `LLM_URL`.
+Hay dos formas de levantarlo:
+
+- **Con AWS (montaje actual).** En AWS corre todo menos lo que tiene que estar junto al carro: `compose.aws.yaml`, que se despliega solo con cada push a `main`. En el Victus solo quedan `robot`, `detector` (YOLO) y `agente`, con `compose.victus.yaml`.
+- **Solo Victus (ensayo).** `compose.yaml` levanta todo en el Victus, porque ahí Docker puede ver la NVIDIA. El LLM se publica aparte con `compose.nube.yaml` y el Victus lo llama por `LLM_URL`; para ensayar sin servidor, se usa el perfil `llm-local`.
 
 ## Qué hay
 
 Cada microservicio hace una sola cosa. Ninguno guarda lo que es de otro.
 
-| Servicio | Dónde | Qué hace | Si se apaga |
-|---|---|---|---|
-| `gateway` | Victus (4000) o AWS (HTTPS) | Única puerta: GraphQL, la página y el inicio de sesión | La página queda sin respuesta y el monitor lo marca: el carro para |
-| `orquestador` | Victus | La saga: frase → lugares → mirar → decidir → mover | El servicio robot deja de recibir permiso y para el carro en 1,5 s |
-| `monitor` | Victus | Revisa la salud de todos **en paralelo** | El orquestador no puede confirmar la salud y para el carro |
-| `catalogo` | Victus | Lugares, pistas y reconocimiento de nombres | No hay lugares que pedir: el carro para |
-| `bitacora` | Victus | Estado de la misión y lista de decisiones | No hay marcha sin registro: el carro para |
-| `robot` | Victus | Único que habla con el ESP32-S3 (estado, foto, órdenes) | Nadie consulta `/estado` y el firmware corta en 1,2 s |
-| `puente` | AWS (agente en el Victus) | Lleva las peticiones de AWS al `robot` del Victus por HTTPS saliente | El orquestador no renueva el permiso: el robot para el carro en 1,5 s |
-| `vla` | Victus | Une la caja de la cámara con el LiDAR y elige la acción | No sale la siguiente acción: el carro para |
-| `llm` | AWS (o nube) | Convierte la frase en lugares u objetos libres («tengo sed» → gaseosa o botella) | El carro no arranca; si ya iba, para |
-| `vlm` | AWS (o Victus) | Detecta todos los objetos de la foto con su caja y marca el pedido | El carro para |
-| `gpu` | AWS (o Victus) | Confirma que la NVIDIA está en uso | El VLM sale en rojo y el carro para |
-| Robot | las dos placas | Firmware 1.7 | No hay movimiento |
+| Servicio | Con AWS (actual) | Solo Victus (ensayo) | Qué hace | Si se apaga |
+|---|---|---|---|---|
+| `gateway` | AWS (HTTPS) | Victus (4000) | Única puerta: GraphQL, la página y el inicio de sesión | La página queda sin respuesta y el monitor lo marca: el carro para |
+| `orquestador` | AWS | Victus | La saga: frase → lugares → mirar → decidir → mover | El servicio robot deja de recibir permiso y para el carro en 1,5 s |
+| `monitor` | AWS | Victus | Revisa la salud de todos **en paralelo** | El orquestador no puede confirmar la salud y para el carro |
+| `catalogo` | AWS | Victus | Lugares, pistas y reconocimiento de nombres | No hay lugares que pedir: el carro para |
+| `bitacora` | AWS | Victus | Estado de la misión y lista de decisiones | No hay marcha sin registro: el carro para |
+| `llm` | AWS | Servidor aparte (`compose.nube.yaml`) o perfil `llm-local` | Convierte la frase en lugares u objetos libres («tengo sed» → gaseosa o botella) | El carro no arranca; si ya iba, para |
+| `vlm` | AWS | Victus | Detecta todos los objetos de la foto con su caja y marca el pedido | El carro para |
+| `gpu` | AWS | Victus | Confirma que la NVIDIA está en uso | El VLM sale en rojo y el carro para |
+| `vla` | AWS | Victus | Une la caja de la cámara con el LiDAR y elige la acción | No sale la siguiente acción: el carro para |
+| `puente` | AWS | No se usa | Guarda las peticiones de AWS para el `robot` del Victus | El orquestador no renueva el permiso: el robot para el carro en 1,5 s |
+| `agente` | Victus | No se usa | Pide a AWS las órdenes por HTTPS saliente y las lleva al `robot` | El orquestador no renueva el permiso: el robot para el carro en 1,5 s |
+| `robot` | Victus | Victus | Único que habla con el ESP32-S3 (estado, foto, órdenes) | Nadie consulta `/estado` y el firmware corta en 1,2 s |
+| `detector` | Victus | Victus | YOLO-World pequeño: busca rápido el objeto en la foto | Todo lo mira el VLM, que es más lento |
+| Robot | las dos placas | las dos placas | Firmware 1.7 | No hay movimiento |
 
 Tres protecciones hacen que el carro no se mueva si falta cualquiera:
 
